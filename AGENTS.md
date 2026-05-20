@@ -51,3 +51,8 @@ A working MVP of the frontend has been built and is already in frontend. This is
 
 All documents for planning and executing this project will be in the docs/ directory.
 Please review the docs/PLAN.md document before proceeding.
+
+- **Plan:** `docs/PLAN.md` (ten-part delivery; Parts 1–2 complete)
+- **Frontend code map:** `frontend/AGENTS.md`
+- **Backend code map:** `backend/AGENTS.md`
+- **Run app:** `scripts/start.ps1` (Windows) or `scripts/start.sh` (Mac/Linux); see `README.md`

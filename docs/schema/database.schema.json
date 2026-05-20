@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pm.local/schema/database.json",
+  "title": "SQLiteDatabase",
+  "description": "Logical schema for the Project Management MVP SQLite database",
+  "type": "object",
+  "properties": {
+    "tables": {
+      "type": "object",
+      "properties": {
+        "users": { "$ref": "#/$defs/users" },
+        "boards": { "$ref": "#/$defs/boards" },
+        "columns": { "$ref": "#/$defs/columns" },
+        "cards": { "$ref": "#/$defs/cards" }
+      }
+    }
+  },
+  "$defs": {
+    "users": {
+      "type": "object",
+      "description": "Application users (MVP seeds one row; table supports many)",
+      "properties": {
+        "id": { "type": "integer", "description": "PRIMARY KEY AUTOINCREMENT" },
+        "username": { "type": "string", "description": "UNIQUE NOT NULL" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "username", "created_at"]
+    },
+    "boards": {
+      "type": "object",
+      "description": "One Kanban board per user",
+      "properties": {
+        "id": { "type": "integer", "description": "PRIMARY KEY AUTOINCREMENT" },
+        "user_id": { "type": "integer", "description": "UNIQUE NOT NULL, FK users(id)" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "user_id", "created_at"]
+    },
+    "columns": {
+      "type": "object",
+      "description": "Five fixed columns per board; order by position",
+      "properties": {
+        "id": { "type": "string", "description": "PRIMARY KEY, e.g. col-backlog" },
+        "board_id": { "type": "integer", "description": "NOT NULL, FK boards(id)" },
+        "title": { "type": "string" },
+        "position": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "Display order left-to-right"
+        }
+      },
+      "required": ["id", "board_id", "title", "position"]
+    },
+    "cards": {
+      "type": "object",
+      "description": "Cards belong to one column; order by position within column",
+      "properties": {
+        "id": { "type": "string", "description": "PRIMARY KEY, e.g. card-1 or card-abc123" },
+        "board_id": { "type": "integer", "description": "NOT NULL, FK boards(id)" },
+        "column_id": { "type": "string", "description": "NOT NULL, FK columns(id)" },
+        "title": { "type": "string" },
+        "details": { "type": "string" },
+        "position": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Order within column (0 = top)"
+        }
+      },
+      "required": ["id", "board_id", "column_id", "title", "details", "position"]
+    }
+  }
+}

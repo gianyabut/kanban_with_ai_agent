@@ -1,41 +1,95 @@
 import { expect, test } from "@playwright/test";
+import { signIn } from "./helpers/auth";
+import { dragCardToColumn } from "./helpers/dnd";
 
-test("loads the kanban board", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Kanban Studio" })).toBeVisible();
-  await expect(page.locator('[data-testid^="column-"]')).toHaveCount(5);
-});
+test.describe("Kanban board", () => {
+  test.beforeEach(async ({ page }) => {
+    await signIn(page);
+  });
 
-test("adds a card to a column", async ({ page }) => {
-  await page.goto("/");
-  const firstColumn = page.locator('[data-testid^="column-"]').first();
-  await firstColumn.getByRole("button", { name: /add a card/i }).click();
-  await firstColumn.getByPlaceholder("Card title").fill("Playwright card");
-  await firstColumn.getByPlaceholder("Details").fill("Added via e2e.");
-  await firstColumn.getByRole("button", { name: /add card/i }).click();
-  await expect(firstColumn.getByText("Playwright card")).toBeVisible();
-});
+  test("loads the kanban board", async ({ page }) => {
+    await expect(
+      page.getByRole("heading", { name: "Kanban Studio" })
+    ).toBeVisible();
+    await expect(page.locator('[data-testid^="column-"]')).toHaveCount(5);
+    await expect(page.getByTestId("ai-chat-sidebar")).toBeVisible();
+  });
 
-test("moves a card between columns", async ({ page }) => {
-  await page.goto("/");
-  const card = page.getByTestId("card-card-1");
-  const targetColumn = page.getByTestId("column-col-review");
-  const cardBox = await card.boundingBox();
-  const columnBox = await targetColumn.boundingBox();
-  if (!cardBox || !columnBox) {
-    throw new Error("Unable to resolve drag coordinates.");
-  }
+  test("adds a card to a column", async ({ page }) => {
+    const title = `Playwright card ${Date.now()}`;
+    const firstColumn = page.locator('[data-testid^="column-"]').first();
+    await firstColumn.getByRole("button", { name: /add a card/i }).click();
+    await firstColumn.getByPlaceholder("Card title").fill(title);
+    await firstColumn.getByPlaceholder("Details").fill("Added via e2e.");
+    await firstColumn.getByRole("button", { name: /add card/i }).click();
+    await expect(firstColumn.getByText(title)).toBeVisible();
+  });
 
-  await page.mouse.move(
-    cardBox.x + cardBox.width / 2,
-    cardBox.y + cardBox.height / 2
-  );
-  await page.mouse.down();
-  await page.mouse.move(
-    columnBox.x + columnBox.width / 2,
-    columnBox.y + 120,
-    { steps: 12 }
-  );
-  await page.mouse.up();
-  await expect(targetColumn.getByTestId("card-card-1")).toBeVisible();
+  test("renames a column", async ({ page }) => {
+    const firstColumn = page.locator('[data-testid^="column-"]').first();
+    const titleInput = firstColumn.getByLabel("Column title");
+    await titleInput.fill("Renamed Column");
+    await expect(titleInput).toHaveValue("Renamed Column");
+    await expect(page.getByText("Renamed Column").first()).toBeVisible();
+  });
+
+  test("removes a card", async ({ page }) => {
+    const firstColumn = page.locator('[data-testid^="column-"]').first();
+    await firstColumn.getByRole("button", { name: /add a card/i }).click();
+    await firstColumn.getByPlaceholder("Card title").fill("Card to remove");
+    await firstColumn.getByRole("button", { name: /add card/i }).click();
+    const card = firstColumn
+      .locator('[data-testid^="card-"]')
+      .filter({ hasText: "Card to remove" });
+    await expect(card).toBeVisible();
+    await card
+      .getByRole("button", { name: /remove card to remove/i })
+      .click({ force: true });
+    await expect(card).toHaveCount(0);
+  });
+
+  test("cancels adding a card", async ({ page }) => {
+    const firstColumn = page.locator('[data-testid^="column-"]').first();
+    await firstColumn.getByRole("button", { name: /add a card/i }).click();
+    await firstColumn.getByPlaceholder("Card title").fill("Should not appear");
+    await firstColumn.getByRole("button", { name: /cancel/i }).click();
+    await expect(firstColumn.getByText("Should not appear")).toHaveCount(0);
+    await expect(
+      firstColumn.getByRole("button", { name: /add a card/i })
+    ).toBeVisible();
+  });
+
+  test("moves a card out of Discovery (single-card column)", async ({ page }) => {
+    const targetColumn = page.getByTestId("column-col-done");
+    await dragCardToColumn(page, "card-card-3", "col-done");
+    await expect(targetColumn.getByTestId("card-card-3")).toBeVisible();
+    await expect(
+      page.getByTestId("column-col-discovery").getByTestId("card-card-3")
+    ).toHaveCount(0);
+  });
+
+  test("moves a card out of Review (single-card column)", async ({ page }) => {
+    const targetColumn = page.getByTestId("column-col-backlog");
+    await dragCardToColumn(page, "card-card-6", "col-backlog");
+    await expect(targetColumn.getByTestId("card-card-6")).toBeVisible();
+  });
+
+  test("moves a card between columns", async ({ page }) => {
+    const title = `Move ${Date.now()}`;
+    const sourceColumn = page.getByTestId("column-col-backlog");
+    const targetColumn = page.getByTestId("column-col-done");
+    await sourceColumn.getByRole("button", { name: /add a card/i }).click();
+    await sourceColumn.getByPlaceholder("Card title").fill(title);
+    await sourceColumn.getByRole("button", { name: /add card/i }).click();
+    const card = sourceColumn
+      .locator('[data-testid^="card-"]')
+      .filter({ hasText: title });
+    await expect(card).toBeVisible();
+    const cardTestId = await card.getAttribute("data-testid");
+    if (!cardTestId) {
+      throw new Error("Card test id not found.");
+    }
+    await dragCardToColumn(page, cardTestId, "col-done");
+    await expect(targetColumn.locator(`[data-testid="${cardTestId}"]`)).toBeVisible();
+  });
 });

@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pm.local/schema/kanban.json",
+  "title": "KanbanBoard",
+  "description": "API and UI shape for a user's Kanban board. Persisted in SQLite via users, boards, columns, and cards tables.",
+  "type": "object",
+  "required": ["columns", "cards"],
+  "additionalProperties": false,
+  "properties": {
+    "columns": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": { "$ref": "#/$defs/Column" }
+    },
+    "cards": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/Card" }
+    }
+  },
+  "$defs": {
+    "Column": {
+      "type": "object",
+      "required": ["id", "title", "cardIds"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^col-[a-z0-9-]+$",
+          "description": "Stable column key (seed uses col-backlog, col-discovery, etc.)"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "cardIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^card-[a-z0-9-]+$"
+          },
+          "description": "Ordered list of card IDs in this column"
+        }
+      }
+    },
+    "Card": {
+      "type": "object",
+      "required": ["id", "title", "details"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^card-[a-z0-9-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 5000
+        }
+      }
+    }
+  }
+}

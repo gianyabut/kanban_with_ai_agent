@@ -174,3 +174,15 @@ cython_debug/
 
 .DS_Store
 
+# Next static export copied for local backend runs
+backend/static/*
+!backend/static/.gitkeep
+
+# Local databases and frontend artifacts
+*.db
+node_modules/
+frontend/test-results/
+frontend/playwright-report/
+frontend/.next/
+frontend/out/
+

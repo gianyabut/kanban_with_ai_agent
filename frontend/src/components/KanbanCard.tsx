@@ -41,9 +41,10 @@ export const KanbanCard = ({ card, onDelete }: KanbanCardProps) => {
         </div>
         <button
           type="button"
+          onPointerDown={(event) => event.stopPropagation()}
           onClick={() => onDelete(card.id)}
           className="rounded-full border border-transparent px-2 py-1 text-xs font-semibold text-[var(--gray-text)] transition hover:border-[var(--stroke)] hover:text-[var(--navy-dark)]"
-          aria-label={`Delete ${card.title}`}
+          aria-label={`Remove ${card.title}`}
         >
           Remove
         </button>
