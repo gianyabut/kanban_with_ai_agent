@@ -220,5 +220,5 @@ def test_chat_live() -> None:
             }
         },
     )
-    result = run_chat(board=board, message="Reply with board null and a short greeting.")
+    result = run_chat(board=board, message="Reply with board null and a short greeting.", history=[])
     assert result.message

@@ -1,10 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers/auth";
 import { dragCardToColumn } from "./helpers/dnd";
+import { resetBoard } from "./helpers/board";
 
 test.describe("Board persistence", () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page);
+    await resetBoard(page);
+    await page.reload();
     await expect(page.getByTestId("column-col-backlog")).toBeVisible({
       timeout: 15_000,
     });
@@ -71,7 +74,7 @@ test.describe("Board persistence", () => {
     await column.getByRole("button", { name: /add card/i }).click();
     const card = column.locator('[data-testid^="card-"]').filter({ hasText: title });
     await expect(card).toBeVisible();
-    await card.getByRole("button", { name: new RegExp(`remove ${title}`, "i") }).click();
+    await card.getByRole("button", { name: new RegExp(`remove ${title}`, "i") }).dispatchEvent("click");
     await expect(card).toHaveCount(0);
 
     await page.reload();

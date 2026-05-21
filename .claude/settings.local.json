@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv run *)",
+      "Bash(npm run *)",
+      "Bash(Get-ChildItem -Recurse \"C:/Users/admin/projects/pm/frontend/tests\")",
+      "Bash(Select-Object FullName)",
+      "Bash(E2E_REUSE_SERVER=1 npm run test:e2e)",
+      "Bash(E2E_REUSE_SERVER=1 npx playwright test tests/persist.spec.ts --reporter=line)"
+    ]
+  }
+}

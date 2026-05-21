@@ -1,10 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers/auth";
 import { dragCardToColumn } from "./helpers/dnd";
+import { resetBoard } from "./helpers/board";
 
 test.describe("Kanban board", () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page);
+    await resetBoard(page);
+    await page.reload();
   });
 
   test("loads the kanban board", async ({ page }) => {
