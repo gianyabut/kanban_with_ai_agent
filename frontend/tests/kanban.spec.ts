@@ -8,12 +8,21 @@ test.describe("Kanban board", () => {
     await signIn(page);
     await resetBoard(page);
     await page.reload();
+    // After reload, land on board list and open first board
+    const boardListHeader = page.getByRole("heading", { name: "Your Boards" });
+    const onBoardList = await boardListHeader
+      .waitFor({ state: "visible", timeout: 5000 })
+      .then(() => true)
+      .catch(() => false);
+    if (onBoardList) {
+      await page.locator('[data-testid^="board-item-"]').first()
+        .getByRole("button", { name: "Open" })
+        .click();
+    }
+    await expect(page.getByTestId("column-col-backlog")).toBeVisible({ timeout: 15_000 });
   });
 
   test("loads the kanban board", async ({ page }) => {
-    await expect(
-      page.getByRole("heading", { name: "Kanban Studio" })
-    ).toBeVisible();
     await expect(page.locator('[data-testid^="column-"]')).toHaveCount(5);
     await expect(page.getByTestId("ai-chat-sidebar")).toBeVisible();
   });

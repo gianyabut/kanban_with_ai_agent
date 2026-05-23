@@ -20,11 +20,22 @@ export const signIn = async (
     await page.getByRole("button", { name: "Sign in" }).click();
   }
 
-  await expect(
-    page.getByRole("heading", { name: "Kanban Studio" })
-  ).toBeVisible({ timeout: 15_000 });
+  // After login, we land on the board list. Open the first board.
+  const boardListHeader = page.getByRole("heading", { name: "Your Boards" });
+  const onBoardList = await boardListHeader
+    .waitFor({ state: "visible", timeout: 5000 })
+    .then(() => true)
+    .catch(() => false);
+
+  if (onBoardList) {
+    // Click the Open button on the first board
+    await page.locator('[data-testid^="board-item-"]').first()
+      .getByRole("button", { name: "Open" })
+      .click();
+  }
+
+  // Wait for the kanban board columns to appear
   await expect(page.getByTestId("column-col-backlog")).toBeVisible({
     timeout: 15_000,
   });
-  await expect(page.locator('[data-testid^="column-"]')).toHaveCount(5);
 };

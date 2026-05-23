@@ -180,6 +180,42 @@ def test_ai_chat_requires_auth(client: TestClient) -> None:
     assert response.status_code == 401
 
 
+def test_ai_chat_rate_limit(auth_client: TestClient, board_id: int, monkeypatch) -> None:
+    from app.routes import ai as ai_routes
+    from app.ratelimit import ai_limiter
+    from app.ai_chat import ChatResult
+
+    call_count = 0
+
+    def counting_check(key: str) -> None:
+        nonlocal call_count
+        call_count += 1
+        if call_count > 2:
+            raise ValueError(f"Rate limit exceeded: max 2 requests per 60s")
+
+    monkeypatch.setattr(ai_limiter, "check", counting_check)
+    monkeypatch.setattr(
+        ai_routes,
+        "run_chat",
+        lambda **kwargs: ChatResult(message="ok", board=None),
+    )
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-test")
+
+    for _ in range(2):
+        r = auth_client.post(
+            "/api/ai/chat",
+            json={"board_id": board_id, "message": "hi", "history": []},
+        )
+        assert r.status_code == 200
+
+    r = auth_client.post(
+        "/api/ai/chat",
+        json={"board_id": board_id, "message": "hi", "history": []},
+    )
+    assert r.status_code == 429
+    assert "too many requests" in r.json()["detail"].lower()
+
+
 def test_save_board_move_via_store_matches_ai_flow() -> None:
     with connect() as conn:
         board_id = ensure_first_board(conn, "user")

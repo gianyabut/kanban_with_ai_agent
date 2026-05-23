@@ -37,9 +37,18 @@ test.describe("Authentication", () => {
   test("persists session after reload", async ({ page }) => {
     await signIn(page);
     await page.reload();
-    await expect(
-      page.getByRole("heading", { name: "Kanban Studio" })
-    ).toBeVisible();
+    // After reload, the board list shows; open the first board again
+    const boardListHeader = page.getByRole("heading", { name: "Your Boards" });
+    const onBoardList = await boardListHeader
+      .waitFor({ state: "visible", timeout: 5000 })
+      .then(() => true)
+      .catch(() => false);
+    if (onBoardList) {
+      await page.locator('[data-testid^="board-item-"]').first()
+        .getByRole("button", { name: "Open" })
+        .click();
+    }
+    await expect(page.getByTestId("column-col-backlog")).toBeVisible({ timeout: 10_000 });
     await expect(
       page.getByRole("heading", { name: "Sign in to Kanban Studio" })
     ).toHaveCount(0);
