@@ -10,9 +10,10 @@ vi.mock("@/lib/api", () => ({
   deleteColumn: vi.fn(),
   fetchComments: vi.fn(),
   fetchMembers: vi.fn(),
+  fetchActivity: vi.fn(),
 }));
 
-import { fetchBoard, saveBoard, addColumn, deleteColumn, fetchComments, fetchMembers } from "@/lib/api";
+import { fetchBoard, saveBoard, addColumn, deleteColumn, fetchComments, fetchMembers, fetchActivity } from "@/lib/api";
 
 const getFirstColumn = () => screen.getAllByTestId(/^column-/)[0];
 
@@ -29,6 +30,7 @@ const mockBoardLoaded = () => {
   vi.mocked(saveBoard).mockImplementation(async (_id, board) => board);
   vi.mocked(fetchComments).mockResolvedValue([]);
   vi.mocked(fetchMembers).mockResolvedValue([]);
+  vi.mocked(fetchActivity).mockResolvedValue([]);
 };
 
 describe("KanbanBoard", () => {
@@ -75,6 +77,13 @@ describe("KanbanBoard", () => {
     expect(screen.getByText("Align roadmap themes")).toBeInTheDocument();
     // "Gather customer signals" should be hidden
     expect(screen.queryByText("Gather customer signals")).not.toBeInTheDocument();
+  });
+
+  it("shows activity panel when Activity button clicked", async () => {
+    render(<KanbanBoard {...defaultProps} />);
+    await waitFor(() => expect(screen.getAllByTestId(/^column-/)).toHaveLength(5));
+    await userEvent.click(screen.getByTestId("activity-toggle-btn"));
+    expect(screen.getByTestId("activity-panel")).toBeInTheDocument();
   });
 
   it("filters cards to unassigned when unassigned filter selected", async () => {

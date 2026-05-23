@@ -10,6 +10,21 @@ from app.seed_data import MVP_USERNAME
 
 logger = logging.getLogger(__name__)
 
+# Schema v8 adds activity log table.
+_SCHEMA_V8 = """
+CREATE TABLE IF NOT EXISTS activity_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    username TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target_type TEXT,
+    target_id TEXT,
+    target_name TEXT,
+    extra TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+"""
+
 # Schema v7 adds card labels (JSON array).
 _SCHEMA_V7_MIGRATION = "ALTER TABLE cards ADD COLUMN labels TEXT NOT NULL DEFAULT '[]'"
 
@@ -80,7 +95,7 @@ CREATE TABLE IF NOT EXISTS cards (
 );
 """
 
-CURRENT_SCHEMA_VERSION = 7
+CURRENT_SCHEMA_VERSION = 8
 
 
 def _apply_migrations(conn: sqlite3.Connection, current_version: int) -> None:
@@ -96,6 +111,8 @@ def _apply_migrations(conn: sqlite3.Connection, current_version: int) -> None:
         _migrate_v5_to_v6(conn)
     if current_version < 7:
         _migrate_v6_to_v7(conn)
+    if current_version < 8:
+        _migrate_v7_to_v8(conn)
 
 
 def _migrate_v1_to_v2(conn: sqlite3.Connection) -> None:
@@ -173,6 +190,12 @@ def _migrate_v6_to_v7(conn: sqlite3.Connection) -> None:
     logger.info("Schema migration v6→v7 complete")
 
 
+def _migrate_v7_to_v8(conn: sqlite3.Connection) -> None:
+    logger.info("Migrating schema from v7 to v8")
+    conn.executescript(_SCHEMA_V8)
+    logger.info("Schema migration v7→v8 complete")
+
+
 def init_db(path: str | None = None, mvp_password: str | None = None) -> None:
     from app.auth import MVP_PASSWORD as _MVP_PASSWORD  # avoid top-level circular import
 
@@ -188,6 +211,7 @@ def init_db(path: str | None = None, mvp_password: str | None = None) -> None:
                 conn.execute(migration)
             except sqlite3.OperationalError:
                 pass  # column already present
+        conn.executescript(_SCHEMA_V8)
 
         # Determine current schema version and run any needed migrations.
         row = conn.execute("SELECT MAX(version) FROM schema_version").fetchone()

@@ -14,7 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.auth import SESSION_SECRET, check_production_config
 from app.config import is_production
 from app.db import init_db
-from app.routes import admin, ai, auth, board, comments, users
+from app.routes import activity, admin, ai, auth, board, comments, users
 
 logging.config.dictConfig({
     "version": 1,
@@ -84,6 +84,7 @@ def health() -> dict[str, str]:
 
 api.include_router(auth.router)
 api.include_router(board.router)
+api.include_router(activity.router)
 api.include_router(comments.router)
 api.include_router(ai.router)
 api.include_router(users.router)

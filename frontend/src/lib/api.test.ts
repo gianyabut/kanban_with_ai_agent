@@ -9,6 +9,7 @@ import {
   deleteBoard,
   deleteColumn,
   deleteComment,
+  fetchActivity,
   fetchAdminUsers,
   fetchBoard,
   fetchBoards,
@@ -506,5 +507,26 @@ describe("api", () => {
   it("deleteAdminUser throws on 403", async () => {
     vi.mocked(fetch).mockResolvedValue({ status: 403, ok: false } as Response);
     await expect(deleteAdminUser("bob")).rejects.toThrow("Admin access required");
+  });
+
+  it("fetchActivity returns entries", async () => {
+    const entries = [{ id: 1, board_id: 1, username: "user", action: "column_added", target_type: "column", target_id: "col-1", target_name: "Sprint", extra: null, created_at: "2026-01-01" }];
+    vi.mocked(fetch).mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: async () => entries,
+    } as Response);
+    await expect(fetchActivity(1)).resolves.toEqual(entries);
+    expect(fetch).toHaveBeenCalledWith("/api/boards/1/activity", expect.anything());
+  });
+
+  it("fetchActivity throws on 401", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 401, ok: false } as Response);
+    await expect(fetchActivity(1)).rejects.toThrow("Not authenticated");
+  });
+
+  it("fetchActivity throws on other error", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 500, ok: false } as Response);
+    await expect(fetchActivity(1)).rejects.toThrow("Failed to load activity");
   });
 });

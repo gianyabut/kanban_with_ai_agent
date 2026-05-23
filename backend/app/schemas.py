@@ -87,3 +87,15 @@ class Comment(BaseModel):
 
 class CreateCommentRequest(BaseModel):
     content: str = Field(min_length=1, max_length=2000)
+
+
+class ActivityEntry(BaseModel):
+    id: int
+    board_id: int
+    username: str
+    action: str
+    target_type: str | None = None
+    target_id: str | None = None
+    target_name: str | None = None
+    extra: dict | None = None
+    created_at: str

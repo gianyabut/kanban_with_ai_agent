@@ -291,6 +291,25 @@ export const deleteComment = async (boardId: number, cardId: string, commentId: 
   if (!response.ok) throw new Error("Failed to delete comment");
 };
 
+export type ActivityEntry = {
+  id: number;
+  board_id: number;
+  username: string;
+  action: string;
+  target_type: string | null;
+  target_id: string | null;
+  target_name: string | null;
+  extra: Record<string, unknown> | null;
+  created_at: string;
+};
+
+export const fetchActivity = async (boardId: number): Promise<ActivityEntry[]> => {
+  const response = await apiFetch(`/api/boards/${boardId}/activity`);
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (!response.ok) throw new Error("Failed to load activity");
+  return (await response.json()) as ActivityEntry[];
+};
+
 export const sendChat = async (
   boardId: number,
   message: string,

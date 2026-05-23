@@ -10,6 +10,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
+import { ActivityFeed } from "@/components/ActivityFeed";
 import { AiChatSidebar } from "@/components/AiChatSidebar";
 import { BoardFilterBar, DEFAULT_FILTER, isFilterActive, type BoardFilter } from "@/components/BoardFilterBar";
 import { CardDetailModal } from "@/components/CardDetailModal";
@@ -67,6 +68,7 @@ export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBo
   const [newColumnName, setNewColumnName] = useState("");
   const [addingColumn, setAddingColumn] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showActivity, setShowActivity] = useState(false);
   const [filter, setFilter] = useState<BoardFilter>(DEFAULT_FILTER);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const renameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -343,6 +345,30 @@ export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBo
               </span>
               <button
                 type="button"
+                onClick={() => setShowActivity((v) => !v)}
+                aria-label="Board activity"
+                aria-expanded={showActivity}
+                className="flex items-center gap-1.5 rounded-full border border-[var(--stroke)] px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--gray-text)] transition hover:border-[var(--navy-dark)] hover:text-[var(--navy-dark)]"
+                data-testid="activity-toggle-btn"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                </svg>
+                Activity
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowSettings(true)}
                 aria-label="User settings"
                 className="flex items-center gap-1.5 rounded-full border border-[var(--stroke)] px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--gray-text)] transition hover:border-[var(--navy-dark)] hover:text-[var(--navy-dark)]"
@@ -391,6 +417,30 @@ export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBo
           </header>
 
           <BoardFilterBar filter={filter} onChange={setFilter} currentUsername={username} />
+
+          {showActivity && (
+            <div
+              className="rounded-2xl border border-[var(--stroke)] bg-white/80 p-4 shadow-[var(--shadow)] backdrop-blur"
+              data-testid="activity-panel"
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--gray-text)]">
+                  Recent Activity
+                </h2>
+                <button
+                  type="button"
+                  aria-label="Close activity"
+                  onClick={() => setShowActivity(false)}
+                  className="rounded-full p-1 text-[var(--gray-text)] hover:bg-[var(--surface)] hover:text-[var(--navy-dark)]"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              </div>
+              <ActivityFeed boardId={boardId} />
+            </div>
+          )}
 
           <DndContext
             sensors={sensors}

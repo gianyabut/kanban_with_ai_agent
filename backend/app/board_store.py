@@ -10,6 +10,7 @@ from app.schemas import (
     MAX_COLUMNS,
     MIN_COLUMNS,
     PRIORITY_VALUES,
+    ActivityEntry,
     BoardData,
     BoardMember,
     BoardMeta,
@@ -17,6 +18,56 @@ from app.schemas import (
 from app.seed_data import SEED_CARDS, SEED_COLUMN_CARD_IDS, SEED_COLUMNS
 
 logger = logging.getLogger(__name__)
+
+
+def _log_activity(
+    conn: sqlite3.Connection,
+    board_id: int,
+    username: str,
+    action: str,
+    target_type: str | None = None,
+    target_id: str | None = None,
+    target_name: str | None = None,
+    extra: dict | None = None,
+) -> None:
+    conn.execute(
+        """
+        INSERT INTO activity_log (board_id, username, action, target_type, target_id, target_name, extra)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (board_id, username, action, target_type, target_id, target_name,
+         json.dumps(extra) if extra else None),
+    )
+
+
+def get_board_activity(
+    conn: sqlite3.Connection, board_id: int, username: str, limit: int = 50
+) -> list[ActivityEntry]:
+    _require_board_access(conn, board_id, username)
+    rows = conn.execute(
+        """
+        SELECT id, username, action, target_type, target_id, target_name, extra, created_at
+        FROM activity_log
+        WHERE board_id = ?
+        ORDER BY created_at DESC, id DESC
+        LIMIT ?
+        """,
+        (board_id, limit),
+    ).fetchall()
+    return [
+        ActivityEntry(
+            id=row["id"],
+            board_id=board_id,
+            username=row["username"],
+            action=row["action"],
+            target_type=row["target_type"],
+            target_id=row["target_id"],
+            target_name=row["target_name"],
+            extra=json.loads(row["extra"]) if row["extra"] else None,
+            created_at=row["created_at"],
+        )
+        for row in rows
+    ]
 
 
 def get_user_id(conn: sqlite3.Connection, username: str) -> int:
@@ -129,6 +180,8 @@ def add_board_member(
         "INSERT OR REPLACE INTO board_members (board_id, user_id, role) VALUES (?, ?, 'editor')",
         (board_id, member_row["id"]),
     )
+    _log_activity(conn, board_id, owner_username, "member_added",
+                  target_type="member", target_name=member_username)
     conn.commit()
 
 
@@ -153,6 +206,8 @@ def remove_board_member(
     )
     if result.rowcount == 0:
         raise HTTPException(status_code=404, detail="Member not found")
+    _log_activity(conn, board_id, requesting_username, "member_removed",
+                  target_type="member", target_name=member_username)
     conn.commit()
 
 
@@ -197,6 +252,7 @@ def rename_board(
 ) -> BoardMeta:
     _require_board_owner(conn, board_id, username)
     conn.execute("UPDATE boards SET name = ? WHERE id = ?", (name, board_id))
+    _log_activity(conn, board_id, username, "board_renamed", target_name=name)
     conn.commit()
     row = conn.execute(
         "SELECT id, name, created_at FROM boards WHERE id = ?", (board_id,)
@@ -248,6 +304,8 @@ def add_column(
         "INSERT INTO columns (id, board_id, title, position) VALUES (?, ?, ?, ?)",
         (col_id, board_id, title, position),
     )
+    _log_activity(conn, board_id, username, "column_added",
+                  target_type="column", target_id=col_id, target_name=title)
     conn.commit()
     return {"id": col_id, "title": title, "cardIds": []}
 
@@ -261,9 +319,15 @@ def delete_column(
     ).fetchone()[0]
     if col_count <= MIN_COLUMNS:
         raise HTTPException(status_code=400, detail="Cannot delete the last column")
+    col_row = conn.execute(
+        "SELECT title FROM columns WHERE id = ? AND board_id = ?", (column_id, board_id)
+    ).fetchone()
     conn.execute(
         "DELETE FROM columns WHERE id = ? AND board_id = ?", (column_id, board_id)
     )
+    _log_activity(conn, board_id, username, "column_deleted",
+                  target_type="column", target_id=column_id,
+                  target_name=col_row["title"] if col_row else None)
     conn.commit()
 
 
@@ -275,6 +339,8 @@ def rename_column(
         "UPDATE columns SET title = ? WHERE id = ? AND board_id = ?",
         (title, column_id, board_id),
     )
+    _log_activity(conn, board_id, username, "column_renamed",
+                  target_type="column", target_id=column_id, target_name=title)
     conn.commit()
 
 
