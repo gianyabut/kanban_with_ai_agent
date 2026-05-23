@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BoardList } from "@/components/BoardList";
 import type { BoardMeta } from "@/lib/api";
@@ -8,6 +8,9 @@ vi.mock("@/lib/api", () => ({
   fetchMembers: vi.fn(),
   addMember: vi.fn(),
   removeMember: vi.fn(),
+  fetchAdminUsers: vi.fn(),
+  patchAdminUser: vi.fn(),
+  deleteAdminUser: vi.fn(),
 }));
 
 const boards: BoardMeta[] = [
@@ -35,6 +38,7 @@ describe("BoardList", () => {
     vi.mocked(api.fetchMembers).mockResolvedValue([
       { username: "alice", role: "owner" },
     ]);
+    vi.mocked(api.fetchAdminUsers).mockResolvedValue([]);
   });
 
   it("renders all boards", () => {
@@ -138,5 +142,37 @@ describe("BoardList", () => {
     );
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: /manage members/i })).not.toBeInTheDocument();
+  });
+
+  it("does not show Admin button when isAdmin is false", () => {
+    render(<BoardList {...defaultProps} isAdmin={false} />);
+    expect(screen.queryByTestId("admin-panel-btn")).not.toBeInTheDocument();
+  });
+
+  it("shows Admin button when isAdmin is true", () => {
+    render(<BoardList {...defaultProps} isAdmin={true} />);
+    expect(screen.getByTestId("admin-panel-btn")).toBeInTheDocument();
+  });
+
+  it("opens Admin panel when Admin button is clicked", async () => {
+    vi.mocked(api.fetchAdminUsers).mockResolvedValue([
+      { username: "alice", is_admin: false, created_at: "2025-01-01" },
+    ]);
+    render(<BoardList {...defaultProps} isAdmin={true} />);
+    await userEvent.click(screen.getByTestId("admin-panel-btn"));
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: /admin panel/i })).toBeInTheDocument()
+    );
+  });
+
+  it("closes Admin panel when close button clicked", async () => {
+    vi.mocked(api.fetchAdminUsers).mockResolvedValue([]);
+    render(<BoardList {...defaultProps} isAdmin={true} />);
+    await userEvent.click(screen.getByTestId("admin-panel-btn"));
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: /admin panel/i })).toBeInTheDocument()
+    );
+    await userEvent.click(screen.getByRole("button", { name: /close/i }));
+    expect(screen.queryByRole("dialog", { name: /admin panel/i })).not.toBeInTheDocument();
   });
 });

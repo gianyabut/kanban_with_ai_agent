@@ -2,6 +2,7 @@ import type { BoardData } from "@/lib/kanban";
 
 export type User = {
   username: string;
+  is_admin?: boolean;
 };
 
 export type BoardMeta = {
@@ -196,6 +197,40 @@ export type Comment = {
   username: string;
   content: string;
   created_at: string;
+};
+
+export type AdminUser = {
+  username: string;
+  is_admin: boolean;
+  created_at: string;
+};
+
+export const fetchAdminUsers = async (): Promise<AdminUser[]> => {
+  const response = await apiFetch("/api/admin/users");
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (response.status === 403) throw new Error("Admin access required");
+  if (!response.ok) throw new Error("Failed to load users");
+  return (await response.json()) as AdminUser[];
+};
+
+export const patchAdminUser = async (username: string, is_admin: boolean): Promise<AdminUser> => {
+  const response = await apiFetch(`/api/admin/users/${username}`, {
+    method: "PATCH",
+    body: JSON.stringify({ is_admin }),
+  });
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (response.status === 403) throw new Error("Admin access required");
+  if (!response.ok) throw new Error("Failed to update user");
+  return (await response.json()) as AdminUser;
+};
+
+export const deleteAdminUser = async (username: string): Promise<void> => {
+  const response = await apiFetch(`/api/admin/users/${username}`, {
+    method: "DELETE",
+  });
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (response.status === 403) throw new Error("Admin access required");
+  if (!response.ok) throw new Error("Failed to delete user");
 };
 
 export const fetchMembers = async (boardId: number): Promise<BoardMember[]> => {

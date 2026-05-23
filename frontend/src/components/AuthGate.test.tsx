@@ -30,6 +30,7 @@ vi.mock("@/components/KanbanBoard", () => ({
 vi.mock("@/components/BoardList", () => ({
   BoardList: ({
     username,
+    isAdmin,
     onSelectBoard,
     onCreateBoard,
     onDeleteBoard,
@@ -37,6 +38,7 @@ vi.mock("@/components/BoardList", () => ({
     onLogout,
   }: {
     username: string;
+    isAdmin?: boolean;
     onSelectBoard: (id: number) => void;
     onCreateBoard: (name: string) => Promise<void>;
     onDeleteBoard: (id: number) => Promise<void>;
@@ -45,6 +47,7 @@ vi.mock("@/components/BoardList", () => ({
   }) => (
     <div data-testid="board-list">
       <span>Boards for {username}</span>
+      {isAdmin && <span data-testid="is-admin">admin</span>}
       <button onClick={() => onSelectBoard(1)}>select-board</button>
       <button onClick={() => void onCreateBoard("New Board")}>create-board</button>
       <button onClick={() => void onDeleteBoard(1)}>delete-board</button>
@@ -77,10 +80,12 @@ describe("AuthGate", () => {
     vi.mocked(api.login).mockReset();
     vi.mocked(api.logout).mockReset();
     vi.mocked(api.fetchBoards).mockReset();
+    vi.mocked(api.fetchProfile).mockReset();
     vi.mocked(api.register).mockReset();
     vi.mocked(api.createBoard).mockReset();
     vi.mocked(api.deleteBoard).mockReset();
     vi.mocked(api.renameBoard).mockReset();
+    vi.mocked(api.fetchProfile).mockResolvedValue({ username: "user", is_admin: false });
   });
 
   it("shows login when not authenticated", async () => {
@@ -222,6 +227,24 @@ describe("AuthGate", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Sign in to Kanban Studio" })).toBeInTheDocument();
     });
+  });
+
+  it("passes isAdmin=true to BoardList when user is admin", async () => {
+    vi.mocked(api.fetchMe).mockResolvedValue({ username: "admin", is_admin: true });
+    vi.mocked(api.fetchBoards).mockResolvedValue(mockBoards);
+    vi.mocked(api.fetchProfile).mockResolvedValue({ username: "admin", is_admin: true });
+    render(<AuthGate />);
+    await waitFor(() => screen.getByTestId("board-list"));
+    expect(screen.getByTestId("is-admin")).toBeInTheDocument();
+  });
+
+  it("passes isAdmin=false when user is not admin", async () => {
+    vi.mocked(api.fetchMe).mockResolvedValue({ username: "user" });
+    vi.mocked(api.fetchBoards).mockResolvedValue(mockBoards);
+    vi.mocked(api.fetchProfile).mockResolvedValue({ username: "user", is_admin: false });
+    render(<AuthGate />);
+    await waitFor(() => screen.getByTestId("board-list"));
+    expect(screen.queryByTestId("is-admin")).not.toBeInTheDocument();
   });
 
   it("renames a board from the list", async () => {

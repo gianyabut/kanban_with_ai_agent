@@ -5,9 +5,11 @@ import {
   addMember,
   changePassword,
   createBoard,
+  deleteAdminUser,
   deleteBoard,
   deleteColumn,
   deleteComment,
+  fetchAdminUsers,
   fetchBoard,
   fetchBoards,
   fetchComments,
@@ -16,6 +18,7 @@ import {
   fetchProfile,
   login,
   logout,
+  patchAdminUser,
   register,
   removeMember,
   renameBoard,
@@ -449,5 +452,59 @@ describe("api", () => {
         body: JSON.stringify(initialData),
       })
     );
+  });
+
+  it("fetchAdminUsers returns user list", async () => {
+    const users = [{ username: "admin", is_admin: true, created_at: "2025-01-01" }];
+    vi.mocked(fetch).mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: async () => users,
+    } as Response);
+    await expect(fetchAdminUsers()).resolves.toEqual(users);
+    expect(fetch).toHaveBeenCalledWith("/api/admin/users", expect.anything());
+  });
+
+  it("fetchAdminUsers throws on 401", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 401, ok: false } as Response);
+    await expect(fetchAdminUsers()).rejects.toThrow("Not authenticated");
+  });
+
+  it("fetchAdminUsers throws on 403", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 403, ok: false } as Response);
+    await expect(fetchAdminUsers()).rejects.toThrow("Admin access required");
+  });
+
+  it("patchAdminUser sends PATCH and returns updated user", async () => {
+    const updated = { username: "bob", is_admin: true, created_at: "2025-01-01" };
+    vi.mocked(fetch).mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: async () => updated,
+    } as Response);
+    await expect(patchAdminUser("bob", true)).resolves.toEqual(updated);
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/admin/users/bob",
+      expect.objectContaining({ method: "PATCH" })
+    );
+  });
+
+  it("patchAdminUser throws on 403", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 403, ok: false } as Response);
+    await expect(patchAdminUser("bob", false)).rejects.toThrow("Admin access required");
+  });
+
+  it("deleteAdminUser sends DELETE", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 204, ok: true } as Response);
+    await expect(deleteAdminUser("bob")).resolves.toBeUndefined();
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/admin/users/bob",
+      expect.objectContaining({ method: "DELETE" })
+    );
+  });
+
+  it("deleteAdminUser throws on 403", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 403, ok: false } as Response);
+    await expect(deleteAdminUser("bob")).rejects.toThrow("Admin access required");
   });
 });

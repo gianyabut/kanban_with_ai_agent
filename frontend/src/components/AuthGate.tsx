@@ -10,6 +10,7 @@ import {
   deleteBoard,
   fetchBoards,
   fetchMe,
+  fetchProfile,
   login,
   logout,
   register,
@@ -30,8 +31,8 @@ export const AuthGate = () => {
 
   const loadBoards = useCallback(async (user: User) => {
     try {
-      const boards = await fetchBoards();
-      setAuth({ status: "boards", user, boards });
+      const [boards, profile] = await Promise.all([fetchBoards(), fetchProfile()]);
+      setAuth({ status: "boards", user: { ...user, is_admin: profile.is_admin }, boards });
     } catch {
       setAuth({ status: "login" });
     }
@@ -130,6 +131,7 @@ export const AuthGate = () => {
     return (
       <BoardList
         username={auth.user.username}
+        isAdmin={auth.user.is_admin ?? false}
         boards={auth.boards}
         onSelectBoard={handleSelectBoard}
         onCreateBoard={handleCreateBoard}

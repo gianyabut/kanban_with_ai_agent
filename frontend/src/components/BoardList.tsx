@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import type { BoardMeta } from "@/lib/api";
+import { AdminPanel } from "@/components/AdminPanel";
 import { BoardMembersModal } from "@/components/BoardMembersModal";
 
 type BoardListProps = {
   username: string;
+  isAdmin?: boolean;
   boards: BoardMeta[];
   onSelectBoard: (boardId: number) => void;
   onCreateBoard: (name: string) => Promise<void>;
@@ -16,6 +18,7 @@ type BoardListProps = {
 
 export const BoardList = ({
   username,
+  isAdmin = false,
   boards,
   onSelectBoard,
   onCreateBoard,
@@ -30,6 +33,7 @@ export const BoardList = ({
   const [renameValue, setRenameValue] = useState("");
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [membersModalBoard, setMembersModalBoard] = useState<BoardMeta | null>(null);
+  const [adminPanelOpen, setAdminPanelOpen] = useState(false);
 
   const handleCreate = async () => {
     const name = newName.trim();
@@ -87,6 +91,16 @@ export const BoardList = ({
               Signed in as{" "}
               <span className="font-semibold text-[var(--primary-blue)]">{username}</span>
             </span>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setAdminPanelOpen(true)}
+                className="flex items-center gap-1.5 rounded-full border border-[var(--stroke)] px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--primary-blue)] transition hover:border-[var(--primary-blue)] hover:bg-[var(--primary-blue)]/5"
+                data-testid="admin-panel-btn"
+              >
+                Admin
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void onLogout()}
@@ -296,6 +310,13 @@ export const BoardList = ({
           currentUsername={username}
           isOwner={membersModalBoard.role === "owner"}
           onClose={() => setMembersModalBoard(null)}
+        />
+      )}
+
+      {adminPanelOpen && (
+        <AdminPanel
+          currentUsername={username}
+          onClose={() => setAdminPanelOpen(false)}
         />
       )}
     </div>
