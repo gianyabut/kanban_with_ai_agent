@@ -7,20 +7,23 @@ export type BoardFilter = {
   search: string;
   priority: Priority | "all";
   overdue: boolean;
+  assignee: "all" | "mine" | "unassigned";
 };
 
 export const DEFAULT_FILTER: BoardFilter = {
   search: "",
   priority: "all",
   overdue: false,
+  assignee: "all",
 };
 
 export const isFilterActive = (f: BoardFilter) =>
-  f.search.trim() !== "" || f.priority !== "all" || f.overdue;
+  f.search.trim() !== "" || f.priority !== "all" || f.overdue || f.assignee !== "all";
 
 type BoardFilterBarProps = {
   filter: BoardFilter;
   onChange: (filter: BoardFilter) => void;
+  currentUsername?: string;
 };
 
 const PRIORITIES: { value: Priority | "all"; label: string }[] = [
@@ -31,7 +34,7 @@ const PRIORITIES: { value: Priority | "all"; label: string }[] = [
   { value: "none", label: "No priority" },
 ];
 
-export const BoardFilterBar = ({ filter, onChange }: BoardFilterBarProps) => {
+export const BoardFilterBar = ({ filter, onChange, currentUsername }: BoardFilterBarProps) => {
   const active = isFilterActive(filter);
 
   return (
@@ -86,6 +89,19 @@ export const BoardFilterBar = ({ filter, onChange }: BoardFilterBarProps) => {
         />
         Overdue
       </label>
+
+      {currentUsername && (
+        <select
+          aria-label="Filter by assignee"
+          value={filter.assignee}
+          onChange={(e) => onChange({ ...filter, assignee: e.target.value as BoardFilter["assignee"] })}
+          className="rounded-full border border-[var(--stroke)] bg-white px-3 py-1.5 text-xs text-[var(--navy-dark)] outline-none focus:border-[var(--primary-blue)]"
+        >
+          <option value="all">All assignees</option>
+          <option value="mine">Assigned to me</option>
+          <option value="unassigned">Unassigned</option>
+        </select>
+      )}
 
       {active && (
         <button

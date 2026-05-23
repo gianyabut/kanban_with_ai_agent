@@ -61,11 +61,46 @@ describe("BoardFilterBar", () => {
     const onChange = vi.fn();
     render(
       <BoardFilterBar
-        filter={{ search: "test", priority: "high", overdue: true }}
+        filter={{ search: "test", priority: "high", overdue: true, assignee: "all" }}
         onChange={onChange}
       />
     );
     await userEvent.click(screen.getByRole("button", { name: /clear/i }));
     expect(onChange).toHaveBeenCalledWith(DEFAULT_FILTER);
+  });
+
+  it("does not show assignee filter when currentUsername is not provided", () => {
+    render(<BoardFilterBar filter={DEFAULT_FILTER} onChange={() => {}} />);
+    expect(screen.queryByLabelText("Filter by assignee")).not.toBeInTheDocument();
+  });
+
+  it("shows assignee filter when currentUsername is provided", () => {
+    render(<BoardFilterBar filter={DEFAULT_FILTER} onChange={() => {}} currentUsername="alice" />);
+    expect(screen.getByLabelText("Filter by assignee")).toBeInTheDocument();
+  });
+
+  it("calls onChange with mine assignee filter", async () => {
+    const onChange = vi.fn();
+    render(<BoardFilterBar filter={DEFAULT_FILTER} onChange={onChange} currentUsername="alice" />);
+    await userEvent.selectOptions(screen.getByLabelText("Filter by assignee"), "mine");
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ assignee: "mine" }));
+  });
+
+  it("calls onChange with unassigned filter", async () => {
+    const onChange = vi.fn();
+    render(<BoardFilterBar filter={DEFAULT_FILTER} onChange={onChange} currentUsername="alice" />);
+    await userEvent.selectOptions(screen.getByLabelText("Filter by assignee"), "unassigned");
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ assignee: "unassigned" }));
+  });
+
+  it("shows clear button when assignee filter is active", () => {
+    render(
+      <BoardFilterBar
+        filter={{ ...DEFAULT_FILTER, assignee: "mine" }}
+        onChange={() => {}}
+        currentUsername="alice"
+      />
+    );
+    expect(screen.getByRole("button", { name: /clear/i })).toBeInTheDocument();
   });
 });

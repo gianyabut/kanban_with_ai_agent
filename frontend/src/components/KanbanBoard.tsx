@@ -22,7 +22,7 @@ import { createId, moveCard, type BoardData, type Card } from "@/lib/kanban";
 
 const RENAME_SAVE_DELAY_MS = 400;
 
-const cardMatchesFilter = (card: Card, filter: BoardFilter): boolean => {
+const cardMatchesFilter = (card: Card, filter: BoardFilter, username?: string): boolean => {
   if (filter.search.trim()) {
     const q = filter.search.toLowerCase();
     if (!card.title.toLowerCase().includes(q) && !card.details.toLowerCase().includes(q)) {
@@ -37,6 +37,12 @@ const cardMatchesFilter = (card: Card, filter: BoardFilter): boolean => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     if (new Date(card.due_date + "T00:00:00") > today) return false;
+  }
+  if (filter.assignee === "mine" && card.assignee !== (username ?? null)) {
+    return false;
+  }
+  if (filter.assignee === "unassigned" && card.assignee !== null) {
+    return false;
   }
   return true;
 };
@@ -381,7 +387,7 @@ export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBo
             </div>
           </header>
 
-          <BoardFilterBar filter={filter} onChange={setFilter} />
+          <BoardFilterBar filter={filter} onChange={setFilter} currentUsername={username} />
 
           <DndContext
             sensors={sensors}
@@ -397,7 +403,7 @@ export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBo
                     cards={column.cardIds
                       .map((cardId) => board.cards[cardId])
                       .filter((card): card is Card => card !== undefined)
-                      .filter((card) => cardMatchesFilter(card, filter))}
+                      .filter((card) => cardMatchesFilter(card, filter, username))}
                     onRename={handleRenameColumn}
                     onAddCard={handleAddCard}
                     onDeleteCard={handleDeleteCard}

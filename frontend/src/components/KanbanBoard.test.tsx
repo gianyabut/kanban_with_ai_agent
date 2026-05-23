@@ -77,6 +77,27 @@ describe("KanbanBoard", () => {
     expect(screen.queryByText("Gather customer signals")).not.toBeInTheDocument();
   });
 
+  it("filters cards to unassigned when unassigned filter selected", async () => {
+    const boardWithAssigned = {
+      ...initialData,
+      cards: {
+        ...initialData.cards,
+        "card-1": { ...initialData.cards["card-1"], assignee: "user" },
+      },
+    };
+    vi.mocked(fetchBoard).mockResolvedValue(boardWithAssigned);
+    render(<KanbanBoard {...defaultProps} />);
+    await waitFor(() => expect(screen.getAllByTestId(/^column-/)).toHaveLength(5));
+
+    // card-1 "Align roadmap themes" has assignee "user", card-2 "Gather customer signals" is unassigned
+    expect(screen.getByText("Align roadmap themes")).toBeInTheDocument();
+    expect(screen.getByText("Gather customer signals")).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText("Filter by assignee"), "unassigned");
+    expect(screen.queryByText("Align roadmap themes")).not.toBeInTheDocument();
+    expect(screen.getByText("Gather customer signals")).toBeInTheDocument();
+  });
+
   it("shows board name in header", async () => {
     render(<KanbanBoard {...defaultProps} />);
     await waitFor(() => expect(screen.getAllByTestId(/^column-/)).toHaveLength(5));
