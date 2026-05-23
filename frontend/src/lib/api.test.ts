@@ -2,6 +2,7 @@ import { initialData } from "@/lib/kanban";
 import {
   addColumn,
   addComment,
+  addMember,
   changePassword,
   createBoard,
   deleteBoard,
@@ -11,10 +12,12 @@ import {
   fetchBoards,
   fetchComments,
   fetchMe,
+  fetchMembers,
   fetchProfile,
   login,
   logout,
   register,
+  removeMember,
   renameBoard,
   renameColumn,
   saveBoard,
@@ -308,6 +311,64 @@ describe("api", () => {
   it("changePassword throws on other error", async () => {
     vi.mocked(fetch).mockResolvedValue({ status: 500, ok: false } as Response);
     await expect(changePassword("old", "newpass1")).rejects.toThrow("Failed to change password");
+  });
+
+  it("fetchMembers returns member list", async () => {
+    const members = [{ username: "alice", role: "owner" }];
+    vi.mocked(fetch).mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: async () => members,
+    } as Response);
+    await expect(fetchMembers(1)).resolves.toEqual(members);
+    expect(fetch).toHaveBeenCalledWith("/api/boards/1/members", expect.anything());
+  });
+
+  it("fetchMembers throws on 401", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 401, ok: false } as Response);
+    await expect(fetchMembers(1)).rejects.toThrow("Not authenticated");
+  });
+
+  it("addMember posts username and returns member", async () => {
+    const member = { username: "bob", role: "editor" };
+    vi.mocked(fetch).mockResolvedValue({
+      status: 201,
+      ok: true,
+      json: async () => member,
+    } as Response);
+    await expect(addMember(1, "bob")).resolves.toEqual(member);
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/boards/1/members",
+      expect.objectContaining({ method: "POST" })
+    );
+  });
+
+  it("addMember throws on 404 (user not found)", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 404, ok: false } as Response);
+    await expect(addMember(1, "ghost")).rejects.toThrow("User not found");
+  });
+
+  it("addMember throws with server detail on other error", async () => {
+    vi.mocked(fetch).mockResolvedValue({
+      status: 400,
+      ok: false,
+      json: async () => ({ detail: "Cannot add the board owner as a member" }),
+    } as Response);
+    await expect(addMember(1, "alice")).rejects.toThrow("Cannot add the board owner as a member");
+  });
+
+  it("removeMember sends DELETE request", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 204, ok: true } as Response);
+    await expect(removeMember(1, "bob")).resolves.toBeUndefined();
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/boards/1/members/bob",
+      expect.objectContaining({ method: "DELETE" })
+    );
+  });
+
+  it("removeMember throws on 401", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 401, ok: false } as Response);
+    await expect(removeMember(1, "bob")).rejects.toThrow("Not authenticated");
   });
 
   it("fetchComments returns comment list", async () => {

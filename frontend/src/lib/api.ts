@@ -9,6 +9,12 @@ export type BoardMeta = {
   name: string;
   created_at: string;
   card_count: number;
+  role: "owner" | "editor";
+};
+
+export type BoardMember = {
+  username: string;
+  role: "owner" | "editor";
 };
 
 export type ChatMessage = {
@@ -190,6 +196,39 @@ export type Comment = {
   username: string;
   content: string;
   created_at: string;
+};
+
+export const fetchMembers = async (boardId: number): Promise<BoardMember[]> => {
+  const response = await apiFetch(`/api/boards/${boardId}/members`);
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (!response.ok) throw new Error("Failed to load members");
+  return (await response.json()) as BoardMember[];
+};
+
+export const addMember = async (boardId: number, username: string): Promise<BoardMember> => {
+  const response = await apiFetch(`/api/boards/${boardId}/members`, {
+    method: "POST",
+    body: JSON.stringify({ username }),
+  });
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (response.status === 404) throw new Error("User not found");
+  if (!response.ok) {
+    let detail = "Failed to add member";
+    try {
+      const body = (await response.json()) as { detail?: string };
+      if (typeof body.detail === "string") detail = body.detail;
+    } catch { /* keep default */ }
+    throw new Error(detail);
+  }
+  return (await response.json()) as BoardMember;
+};
+
+export const removeMember = async (boardId: number, memberUsername: string): Promise<void> => {
+  const response = await apiFetch(`/api/boards/${boardId}/members/${memberUsername}`, {
+    method: "DELETE",
+  });
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (!response.ok) throw new Error("Failed to remove member");
 };
 
 export const fetchComments = async (boardId: number, cardId: string): Promise<Comment[]> => {

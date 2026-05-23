@@ -10,6 +10,7 @@ from app.schemas import (
     MIN_COLUMNS,
     PRIORITY_VALUES,
     BoardData,
+    BoardMember,
     BoardMeta,
 )
 from app.seed_data import SEED_CARDS, SEED_COLUMN_CARD_IDS, SEED_COLUMNS
@@ -36,14 +37,39 @@ def _require_board_owner(conn: sqlite3.Connection, board_id: int, username: str)
         raise HTTPException(status_code=404, detail="Board not found")
 
 
+def _require_board_access(conn: sqlite3.Connection, board_id: int, username: str) -> None:
+    """Raise 404 if user has no access (not owner, not member)."""
+    user_id = get_user_id(conn, username)
+    is_owner = conn.execute(
+        "SELECT 1 FROM boards WHERE id = ? AND user_id = ?", (board_id, user_id)
+    ).fetchone()
+    if is_owner:
+        return
+    is_member = conn.execute(
+        "SELECT 1 FROM board_members WHERE board_id = ? AND user_id = ?", (board_id, user_id)
+    ).fetchone()
+    if not is_member:
+        raise HTTPException(status_code=404, detail="Board not found")
+
+
 def list_boards(conn: sqlite3.Connection, username: str) -> list[BoardMeta]:
     user_id = get_user_id(conn, username)
-    rows = conn.execute(
-        "SELECT id, name, created_at FROM boards WHERE user_id = ? ORDER BY id",
+    own_rows = conn.execute(
+        "SELECT id, name, created_at, 'owner' AS role FROM boards WHERE user_id = ? ORDER BY id",
+        (user_id,),
+    ).fetchall()
+    shared_rows = conn.execute(
+        """
+        SELECT b.id, b.name, b.created_at, bm.role
+        FROM boards b
+        JOIN board_members bm ON bm.board_id = b.id
+        WHERE bm.user_id = ?
+        ORDER BY b.id
+        """,
         (user_id,),
     ).fetchall()
     result: list[BoardMeta] = []
-    for row in rows:
+    for row in list(own_rows) + list(shared_rows):
         count = conn.execute(
             "SELECT COUNT(*) FROM cards WHERE board_id = ?", (row["id"],)
         ).fetchone()[0]
@@ -52,8 +78,81 @@ def list_boards(conn: sqlite3.Connection, username: str) -> list[BoardMeta]:
             name=row["name"],
             created_at=row["created_at"],
             card_count=count,
+            role=row["role"],
         ))
     return result
+
+
+def list_board_members(
+    conn: sqlite3.Connection, board_id: int, username: str
+) -> list[BoardMember]:
+    _require_board_access(conn, board_id, username)
+    owner_row = conn.execute(
+        "SELECT u.username FROM boards b JOIN users u ON u.id = b.user_id WHERE b.id = ?",
+        (board_id,),
+    ).fetchone()
+    member_rows = conn.execute(
+        """
+        SELECT u.username, bm.role
+        FROM board_members bm
+        JOIN users u ON u.id = bm.user_id
+        WHERE bm.board_id = ?
+        ORDER BY bm.added_at
+        """,
+        (board_id,),
+    ).fetchall()
+    result: list[BoardMember] = []
+    if owner_row:
+        result.append(BoardMember(username=owner_row["username"], role="owner"))
+    for row in member_rows:
+        result.append(BoardMember(username=row["username"], role=row["role"]))
+    return result
+
+
+def add_board_member(
+    conn: sqlite3.Connection, board_id: int, owner_username: str, member_username: str
+) -> None:
+    _require_board_owner(conn, board_id, owner_username)
+    member_row = conn.execute(
+        "SELECT id FROM users WHERE username = ?", (member_username,)
+    ).fetchone()
+    if member_row is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    # Prevent adding the board owner as a member
+    owner_row = conn.execute(
+        "SELECT user_id FROM boards WHERE id = ?", (board_id,)
+    ).fetchone()
+    if owner_row and owner_row["user_id"] == member_row["id"]:
+        raise HTTPException(status_code=400, detail="Cannot add the board owner as a member")
+    conn.execute(
+        "INSERT OR REPLACE INTO board_members (board_id, user_id, role) VALUES (?, ?, 'editor')",
+        (board_id, member_row["id"]),
+    )
+    conn.commit()
+
+
+def remove_board_member(
+    conn: sqlite3.Connection, board_id: int, requesting_username: str, member_username: str
+) -> None:
+    boards = list_boards(conn, requesting_username)
+    board = next((b for b in boards if b.id == board_id), None)
+    if board is None:
+        raise HTTPException(status_code=404, detail="Board not found")
+    # Only owner can remove others; members can only leave (remove themselves)
+    if member_username != requesting_username and board.role != "owner":
+        raise HTTPException(status_code=403, detail="Only the board owner can remove other members")
+    member_row = conn.execute(
+        "SELECT id FROM users WHERE username = ?", (member_username,)
+    ).fetchone()
+    if member_row is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    result = conn.execute(
+        "DELETE FROM board_members WHERE board_id = ? AND user_id = ?",
+        (board_id, member_row["id"]),
+    )
+    if result.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Member not found")
+    conn.commit()
 
 
 def create_board(conn: sqlite3.Connection, username: str, name: str) -> BoardMeta:
@@ -132,7 +231,7 @@ def ensure_first_board(conn: sqlite3.Connection, username: str) -> int:
 def add_column(
     conn: sqlite3.Connection, username: str, board_id: int, title: str
 ) -> dict:
-    _require_board_owner(conn, board_id, username)
+    _require_board_access(conn, board_id, username)
     max_pos = conn.execute(
         "SELECT COALESCE(MAX(position), -1) FROM columns WHERE board_id = ?", (board_id,)
     ).fetchone()[0]
@@ -155,7 +254,7 @@ def add_column(
 def delete_column(
     conn: sqlite3.Connection, username: str, board_id: int, column_id: str
 ) -> None:
-    _require_board_owner(conn, board_id, username)
+    _require_board_access(conn, board_id, username)
     col_count = conn.execute(
         "SELECT COUNT(*) FROM columns WHERE board_id = ?", (board_id,)
     ).fetchone()[0]
@@ -170,7 +269,7 @@ def delete_column(
 def rename_column(
     conn: sqlite3.Connection, username: str, board_id: int, column_id: str, title: str
 ) -> None:
-    _require_board_owner(conn, board_id, username)
+    _require_board_access(conn, board_id, username)
     conn.execute(
         "UPDATE columns SET title = ? WHERE id = ? AND board_id = ?",
         (title, column_id, board_id),
@@ -265,7 +364,7 @@ def save_board(
     conn: sqlite3.Connection, username: str, board_id: int, data: BoardData
 ) -> BoardData:
     _validate_board_payload(data)
-    _require_board_owner(conn, board_id, username)
+    _require_board_access(conn, board_id, username)
 
     try:
         conn.execute("BEGIN")

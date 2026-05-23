@@ -10,6 +10,29 @@ from app.seed_data import MVP_USERNAME
 
 logger = logging.getLogger(__name__)
 
+# Schema v5 adds board membership for collaboration.
+_SCHEMA_V5 = """
+CREATE TABLE IF NOT EXISTS board_members (
+    board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL DEFAULT 'editor' CHECK(role IN ('editor')),
+    added_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (board_id, user_id)
+);
+"""
+
+# Schema v4 adds a comments table.
+_SCHEMA_V4 = """
+CREATE TABLE IF NOT EXISTS comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    card_id TEXT NOT NULL,
+    board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    username TEXT NOT NULL,
+    content TEXT NOT NULL CHECK(length(content) <= 2000),
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+"""
+
 # Schema v3 adds priority/due_date to cards and relaxes columns.UNIQUE(board_id,position).
 _SCHEMA_V3 = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -51,7 +74,7 @@ CREATE TABLE IF NOT EXISTS cards (
 );
 """
 
-CURRENT_SCHEMA_VERSION = 3
+CURRENT_SCHEMA_VERSION = 5
 
 
 def _apply_migrations(conn: sqlite3.Connection, current_version: int) -> None:
@@ -59,6 +82,10 @@ def _apply_migrations(conn: sqlite3.Connection, current_version: int) -> None:
         _migrate_v1_to_v2(conn)
     if current_version < 3:
         _migrate_v2_to_v3(conn)
+    if current_version < 4:
+        _migrate_v3_to_v4(conn)
+    if current_version < 5:
+        _migrate_v4_to_v5(conn)
 
 
 def _migrate_v1_to_v2(conn: sqlite3.Connection) -> None:
@@ -106,6 +133,18 @@ def _migrate_v2_to_v3(conn: sqlite3.Connection) -> None:
     logger.info("Schema migration v2→v3 complete")
 
 
+def _migrate_v3_to_v4(conn: sqlite3.Connection) -> None:
+    logger.info("Migrating schema from v3 to v4")
+    conn.executescript(_SCHEMA_V4)
+    logger.info("Schema migration v3→v4 complete")
+
+
+def _migrate_v4_to_v5(conn: sqlite3.Connection) -> None:
+    logger.info("Migrating schema from v4 to v5")
+    conn.executescript(_SCHEMA_V5)
+    logger.info("Schema migration v4→v5 complete")
+
+
 def init_db(path: str | None = None, mvp_password: str | None = None) -> None:
     from app.auth import MVP_PASSWORD as _MVP_PASSWORD  # avoid top-level circular import
 
@@ -114,6 +153,8 @@ def init_db(path: str | None = None, mvp_password: str | None = None) -> None:
 
     with connect(db_path) as conn:
         conn.executescript(_SCHEMA_V3)
+        conn.executescript(_SCHEMA_V4)
+        conn.executescript(_SCHEMA_V5)
 
         # Determine current schema version and run any needed migrations.
         row = conn.execute("SELECT MAX(version) FROM schema_version").fetchone()

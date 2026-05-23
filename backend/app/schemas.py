@@ -33,6 +33,16 @@ class BoardMeta(BaseModel):
     name: str
     created_at: str
     card_count: int = 0
+    role: str = "owner"
+
+
+class BoardMember(BaseModel):
+    username: str
+    role: str
+
+
+class AddMemberRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=100)
 
 
 class CreateBoardRequest(BaseModel):
@@ -59,3 +69,16 @@ class CreateColumnRequest(BaseModel):
 
 class RenameColumnRequest(BaseModel):
     title: str = Field(min_length=1, max_length=200)
+
+
+class Comment(BaseModel):
+    id: int
+    card_id: str
+    board_id: int
+    username: str
+    content: str
+    created_at: str
+
+
+class CreateCommentRequest(BaseModel):
+    content: str = Field(min_length=1, max_length=2000)

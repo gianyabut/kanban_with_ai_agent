@@ -2,10 +2,21 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BoardList } from "@/components/BoardList";
 import type { BoardMeta } from "@/lib/api";
+import * as api from "@/lib/api";
+
+vi.mock("@/lib/api", () => ({
+  fetchMembers: vi.fn(),
+  addMember: vi.fn(),
+  removeMember: vi.fn(),
+}));
 
 const boards: BoardMeta[] = [
-  { id: 1, name: "My Board", created_at: "2026-01-01", card_count: 8 },
-  { id: 2, name: "Sprint 1", created_at: "2026-01-02", card_count: 3 },
+  { id: 1, name: "My Board", created_at: "2026-01-01", card_count: 8, role: "owner" },
+  { id: 2, name: "Sprint 1", created_at: "2026-01-02", card_count: 3, role: "owner" },
+];
+
+const sharedBoards: BoardMeta[] = [
+  { id: 3, name: "Team Board", created_at: "2026-01-03", card_count: 2, role: "editor" },
 ];
 
 const defaultProps = {
@@ -21,6 +32,9 @@ const defaultProps = {
 describe("BoardList", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(api.fetchMembers).mockResolvedValue([
+      { username: "alice", role: "owner" },
+    ]);
   });
 
   it("renders all boards", () => {
@@ -49,7 +63,6 @@ describe("BoardList", () => {
   it("confirms before deleting a board", async () => {
     render(<BoardList {...defaultProps} />);
     await userEvent.click(screen.getAllByRole("button", { name: /delete my board/i })[0]);
-    // Confirmation buttons appear
     expect(screen.getByRole("button", { name: /confirm delete/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /cancel/i })).toBeInTheDocument();
   });
@@ -81,7 +94,6 @@ describe("BoardList", () => {
     await userEvent.click(screen.getAllByRole("button", { name: /delete my board/i })[0]);
     await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
     expect(defaultProps.onDeleteBoard).not.toHaveBeenCalled();
-    // Confirm button should be gone
     expect(screen.queryByRole("button", { name: /confirm delete/i })).not.toBeInTheDocument();
   });
 
@@ -89,5 +101,42 @@ describe("BoardList", () => {
     render(<BoardList {...defaultProps} />);
     await userEvent.click(screen.getByRole("button", { name: /log out/i }));
     expect(defaultProps.onLogout).toHaveBeenCalled();
+  });
+
+  it("shows Shared badge for editor-role boards", () => {
+    render(<BoardList {...defaultProps} boards={sharedBoards} />);
+    expect(screen.getByText("Shared")).toBeInTheDocument();
+  });
+
+  it("hides rename/delete/share buttons for shared boards", () => {
+    render(<BoardList {...defaultProps} boards={sharedBoards} />);
+    expect(screen.queryByRole("button", { name: /rename/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
+    // "Share Team Board" action button should not exist (the "Shared" badge is not a button)
+    expect(screen.queryByRole("button", { name: /^share /i })).not.toBeInTheDocument();
+  });
+
+  it("shows Share button for owned boards", async () => {
+    render(<BoardList {...defaultProps} />);
+    const shareBtn = screen.getAllByRole("button", { name: /share my board/i })[0];
+    expect(shareBtn).toBeInTheDocument();
+  });
+
+  it("opens members modal when Share is clicked", async () => {
+    render(<BoardList {...defaultProps} />);
+    await userEvent.click(screen.getAllByRole("button", { name: /share my board/i })[0]);
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: /manage members/i })).toBeInTheDocument()
+    );
+  });
+
+  it("closes members modal on Escape", async () => {
+    render(<BoardList {...defaultProps} />);
+    await userEvent.click(screen.getAllByRole("button", { name: /share my board/i })[0]);
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: /manage members/i })).toBeInTheDocument()
+    );
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: /manage members/i })).not.toBeInTheDocument();
   });
 });

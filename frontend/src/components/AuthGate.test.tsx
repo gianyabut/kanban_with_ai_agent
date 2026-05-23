@@ -69,7 +69,7 @@ vi.mock("@/components/RegisterForm", () => ({
   ),
 }));
 
-const mockBoards = [{ id: 1, name: "My Board", created_at: "2026-01-01", card_count: 3 }];
+const mockBoards = [{ id: 1, name: "My Board", created_at: "2026-01-01", card_count: 3, role: "owner" }];
 
 describe("AuthGate", () => {
   beforeEach(() => {
@@ -184,7 +184,7 @@ describe("AuthGate", () => {
       id: 2,
       name: "New Board",
       created_at: "2026-01-02",
-      card_count: 0,
+      card_count: 0, role: "owner",
     });
     render(<AuthGate />);
     await waitFor(() => screen.getByTestId("board-list"));
@@ -231,7 +231,7 @@ describe("AuthGate", () => {
       id: 1,
       name: "Renamed",
       created_at: "2026-01-01",
-      card_count: 3,
+      card_count: 3, role: "owner",
     });
     render(<AuthGate />);
     await waitFor(() => screen.getByTestId("board-list"));
