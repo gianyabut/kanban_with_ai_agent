@@ -127,6 +127,48 @@ export const saveBoard = async (boardId: number, board: BoardData): Promise<Boar
   return (await response.json()) as BoardData;
 };
 
+export const addColumn = async (boardId: number, title: string): Promise<BoardData> => {
+  const response = await apiFetch(`/api/boards/${boardId}/columns`, {
+    method: "POST",
+    body: JSON.stringify({ title }),
+  });
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (!response.ok) throw new Error("Failed to add column");
+  return (await response.json()) as BoardData;
+};
+
+export const deleteColumn = async (boardId: number, columnId: string): Promise<BoardData> => {
+  const response = await apiFetch(`/api/boards/${boardId}/columns/${columnId}`, {
+    method: "DELETE",
+  });
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (!response.ok) throw new Error("Failed to delete column");
+  return (await response.json()) as BoardData;
+};
+
+export type UserProfile = {
+  username: string;
+  is_admin: boolean;
+};
+
+export const fetchProfile = async (): Promise<UserProfile> => {
+  const response = await apiFetch("/api/users/me");
+  if (!response.ok) throw new Error("Failed to load profile");
+  return (await response.json()) as UserProfile;
+};
+
+export const changePassword = async (
+  currentPassword: string,
+  newPassword: string
+): Promise<void> => {
+  const response = await apiFetch("/api/users/me/password", {
+    method: "POST",
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+  if (response.status === 401) throw new Error("Current password is incorrect");
+  if (!response.ok) throw new Error("Failed to change password");
+};
+
 export const sendChat = async (
   boardId: number,
   message: string,

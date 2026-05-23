@@ -40,11 +40,12 @@ def test_parse_ai_reply_invalid_schema() -> None:
 
 
 def test_validate_ai_board_rejects_wrong_column_ids(sample_board: BoardData) -> None:
+    original_ids = {col.id for col in sample_board.columns}
     payload = sample_board.model_dump()
     payload["columns"][0]["id"] = "col-wrong"
     board = BoardData.model_validate(payload)
     with pytest.raises(AiChatError, match="Column ids"):
-        validate_ai_board(board)
+        validate_ai_board(board, allowed_column_ids=original_ids)
 
 
 def test_validate_ai_board_rejects_orphan_card(sample_board: BoardData) -> None:

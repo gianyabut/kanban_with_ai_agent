@@ -5,12 +5,15 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.auth import CurrentUser
 from app.board_store import (
+    add_column,
     create_board,
     delete_board,
+    delete_column,
     ensure_first_board,
     list_boards,
     load_board,
     rename_board,
+    rename_column,
     save_board,
 )
 from app.db import connect
@@ -18,6 +21,8 @@ from app.schemas import (
     BoardData,
     BoardMeta,
     CreateBoardRequest,
+    CreateColumnRequest,
+    RenameColumnRequest,
     RenameBoardRequest,
 )
 
@@ -96,3 +101,37 @@ def patch_board_name(
     conn: sqlite3.Connection = Depends(get_db),
 ) -> BoardMeta:
     return rename_board(conn, user, board_id, payload.name)
+
+
+@router.post("/{board_id}/columns", response_model=BoardData, status_code=201)
+def post_column(
+    board_id: int,
+    payload: CreateColumnRequest,
+    user: CurrentUser,
+    conn: sqlite3.Connection = Depends(get_db),
+) -> BoardData:
+    add_column(conn, user, board_id, payload.title)
+    return load_board(conn, board_id)
+
+
+@router.delete("/{board_id}/columns/{column_id}", response_model=BoardData)
+def del_column(
+    board_id: int,
+    column_id: str,
+    user: CurrentUser,
+    conn: sqlite3.Connection = Depends(get_db),
+) -> BoardData:
+    delete_column(conn, user, board_id, column_id)
+    return load_board(conn, board_id)
+
+
+@router.patch("/{board_id}/columns/{column_id}", response_model=BoardData)
+def patch_column(
+    board_id: int,
+    column_id: str,
+    payload: RenameColumnRequest,
+    user: CurrentUser,
+    conn: sqlite3.Connection = Depends(get_db),
+) -> BoardData:
+    rename_column(conn, user, board_id, column_id, payload.title)
+    return load_board(conn, board_id)

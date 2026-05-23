@@ -6,9 +6,38 @@ import type { Card } from "@/lib/kanban";
 type KanbanCardProps = {
   card: Card;
   onDelete: (cardId: string) => void;
+  onEdit: (card: Card) => void;
 };
 
-export const KanbanCard = ({ card, onDelete }: KanbanCardProps) => {
+const PRIORITY_DOT: Record<string, string> = {
+  high: "bg-red-500",
+  medium: "bg-yellow-400",
+  low: "bg-green-500",
+  none: "",
+};
+
+const formatDueDate = (due: string | null): string | null => {
+  if (!due) return null;
+  try {
+    return new Date(due + "T00:00:00").toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+    });
+  } catch {
+    return due;
+  }
+};
+
+const isDueUrgent = (due: string | null): boolean => {
+  if (!due) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const dueDate = new Date(due + "T00:00:00");
+  const diffDays = Math.floor((dueDate.getTime() - today.getTime()) / 86400000);
+  return diffDays <= 2;
+};
+
+export const KanbanCard = ({ card, onDelete, onEdit }: KanbanCardProps) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: card.id });
 
@@ -16,6 +45,10 @@ export const KanbanCard = ({ card, onDelete }: KanbanCardProps) => {
     transform: CSS.Transform.toString(transform),
     transition,
   };
+
+  const dot = PRIORITY_DOT[card.priority] ?? "";
+  const dueFmt = formatDueDate(card.due_date);
+  const urgent = isDueUrgent(card.due_date);
 
   return (
     <article
@@ -31,14 +64,35 @@ export const KanbanCard = ({ card, onDelete }: KanbanCardProps) => {
       data-testid={`card-${card.id}`}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <h4 className="font-display text-sm font-semibold leading-5 text-[var(--navy-dark)]">
-            {card.title}
-          </h4>
-          <p className="mt-1 text-xs leading-5 text-[var(--gray-text)]">
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => onEdit(card)}
+          className="min-w-0 flex-1 text-left"
+          aria-label={`Edit ${card.title}`}
+        >
+          <div className="flex items-center gap-1.5">
+            {dot && (
+              <span className={clsx("mt-0.5 h-2 w-2 shrink-0 rounded-full", dot)} aria-hidden="true" />
+            )}
+            <h4 className="font-display text-sm font-semibold leading-5 text-[var(--navy-dark)]">
+              {card.title}
+            </h4>
+          </div>
+          <p className="mt-1 line-clamp-2 text-xs leading-5 text-[var(--gray-text)]">
             {card.details}
           </p>
-        </div>
+          {dueFmt && (
+            <p
+              className={clsx(
+                "mt-1.5 text-[10px] font-semibold uppercase tracking-wider",
+                urgent ? "text-red-500" : "text-[var(--gray-text)]"
+              )}
+            >
+              Due {dueFmt}
+            </p>
+          )}
+        </button>
         <button
           type="button"
           onPointerDown={(event) => event.stopPropagation()}

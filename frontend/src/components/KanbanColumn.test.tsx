@@ -22,6 +22,7 @@ describe("KanbanColumn", () => {
         onRename={() => {}}
         onAddCard={() => {}}
         onDeleteCard={() => {}}
+        onEditCard={() => {}}
       />
     );
     expect(screen.getByText(/drop a card here/i)).toBeInTheDocument();
@@ -36,6 +37,7 @@ describe("KanbanColumn", () => {
         onRename={onRename}
         onAddCard={() => {}}
         onDeleteCard={() => {}}
+        onEditCard={() => {}}
       />
     );
     const input = screen.getByLabelText("Column title");

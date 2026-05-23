@@ -1,15 +1,20 @@
 from pydantic import BaseModel, Field
 
-REQUIRED_COLUMN_COUNT = 5
+MIN_COLUMNS = 1
+MAX_COLUMNS = 20
 MAX_CARDS = 500
 MAX_BOARD_NAME_LEN = 200
 MAX_BOARDS_PER_USER = 20
+
+PRIORITY_VALUES = {"none", "low", "medium", "high"}
 
 
 class Card(BaseModel):
     id: str = Field(max_length=100)
     title: str = Field(max_length=500)
     details: str = Field(max_length=5000)
+    priority: str = "none"
+    due_date: str | None = None
 
 
 class Column(BaseModel):
@@ -41,3 +46,16 @@ class RenameBoardRequest(BaseModel):
 class RegisterRequest(BaseModel):
     username: str = Field(min_length=1, max_length=100, pattern=r"^[a-zA-Z0-9_\-\.]+$")
     password: str = Field(min_length=8, max_length=200)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=200)
+
+
+class CreateColumnRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+
+class RenameColumnRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=200)

@@ -6,7 +6,9 @@ from fastapi import HTTPException
 from app.schemas import (
     MAX_BOARDS_PER_USER,
     MAX_CARDS,
-    REQUIRED_COLUMN_COUNT,
+    MAX_COLUMNS,
+    MIN_COLUMNS,
+    PRIORITY_VALUES,
     BoardData,
     BoardMeta,
 )
@@ -127,6 +129,55 @@ def ensure_first_board(conn: sqlite3.Connection, username: str) -> int:
     return board_id
 
 
+def add_column(
+    conn: sqlite3.Connection, username: str, board_id: int, title: str
+) -> dict:
+    _require_board_owner(conn, board_id, username)
+    max_pos = conn.execute(
+        "SELECT COALESCE(MAX(position), -1) FROM columns WHERE board_id = ?", (board_id,)
+    ).fetchone()[0]
+    col_count = conn.execute(
+        "SELECT COUNT(*) FROM columns WHERE board_id = ?", (board_id,)
+    ).fetchone()[0]
+    if col_count >= MAX_COLUMNS:
+        raise HTTPException(status_code=400, detail=f"Maximum {MAX_COLUMNS} columns per board")
+    import secrets as _sec
+    col_id = f"col-{_sec.token_hex(4)}"
+    position = int(max_pos) + 1
+    conn.execute(
+        "INSERT INTO columns (id, board_id, title, position) VALUES (?, ?, ?, ?)",
+        (col_id, board_id, title, position),
+    )
+    conn.commit()
+    return {"id": col_id, "title": title, "cardIds": []}
+
+
+def delete_column(
+    conn: sqlite3.Connection, username: str, board_id: int, column_id: str
+) -> None:
+    _require_board_owner(conn, board_id, username)
+    col_count = conn.execute(
+        "SELECT COUNT(*) FROM columns WHERE board_id = ?", (board_id,)
+    ).fetchone()[0]
+    if col_count <= MIN_COLUMNS:
+        raise HTTPException(status_code=400, detail="Cannot delete the last column")
+    conn.execute(
+        "DELETE FROM columns WHERE id = ? AND board_id = ?", (column_id, board_id)
+    )
+    conn.commit()
+
+
+def rename_column(
+    conn: sqlite3.Connection, username: str, board_id: int, column_id: str, title: str
+) -> None:
+    _require_board_owner(conn, board_id, username)
+    conn.execute(
+        "UPDATE columns SET title = ? WHERE id = ? AND board_id = ?",
+        (title, column_id, board_id),
+    )
+    conn.commit()
+
+
 def _seed_columns_and_cards(conn: sqlite3.Connection, board_id: int) -> None:
     for column in SEED_COLUMNS:
         conn.execute(
@@ -149,7 +200,7 @@ def load_board(conn: sqlite3.Connection, board_id: int) -> BoardData:
         (board_id,),
     ).fetchall()
     card_rows = conn.execute(
-        "SELECT id, column_id, title, details, position FROM cards"
+        "SELECT id, column_id, title, details, position, priority, due_date FROM cards"
         " WHERE board_id = ? ORDER BY column_id, position",
         (board_id,),
     ).fetchall()
@@ -164,6 +215,8 @@ def load_board(conn: sqlite3.Connection, board_id: int) -> BoardData:
             "id": card_id,
             "title": row["title"],
             "details": row["details"],
+            "priority": row["priority"] or "none",
+            "due_date": row["due_date"],
         }
 
     columns = [
@@ -175,8 +228,8 @@ def load_board(conn: sqlite3.Connection, board_id: int) -> BoardData:
 
 def validate_board_payload(data: BoardData) -> None:
     """Validate board structure. Raises ValueError with a user-safe message on failure."""
-    if len(data.columns) != REQUIRED_COLUMN_COUNT:
-        raise ValueError(f"Board must have {REQUIRED_COLUMN_COUNT} columns")
+    if not (MIN_COLUMNS <= len(data.columns) <= MAX_COLUMNS):
+        raise ValueError(f"Board must have between {MIN_COLUMNS} and {MAX_COLUMNS} columns")
 
     if len(data.cards) > MAX_CARDS:
         raise ValueError(f"Board cannot have more than {MAX_CARDS} cards")
@@ -195,6 +248,10 @@ def validate_board_payload(data: BoardData) -> None:
     for card_id in data.cards:
         if card_id != data.cards[card_id].id:
             raise ValueError("Card id mismatch in cards map")
+
+    for card_id, card in data.cards.items():
+        if card.priority not in PRIORITY_VALUES:
+            raise ValueError(f"Invalid priority value: {card.priority}")
 
 
 def _validate_board_payload(data: BoardData) -> None:
@@ -223,10 +280,12 @@ def save_board(
                 card = data.cards[card_id]
                 conn.execute(
                     """
-                    INSERT INTO cards (id, board_id, column_id, title, details, position)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT INTO cards (id, board_id, column_id, title, details, position,
+                                       priority, due_date)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (card.id, board_id, column.id, card.title, card.details, position),
+                    (card.id, board_id, column.id, card.title, card.details, position,
+                     card.priority, card.due_date),
                 )
 
         conn.commit()

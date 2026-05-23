@@ -2,31 +2,59 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { DndContext } from "@dnd-kit/core";
 import { KanbanCard } from "@/components/KanbanCard";
 
+const baseCard = { id: "card-1", title: "Task", details: "Notes", priority: "none" as const, due_date: null };
+
 describe("KanbanCard", () => {
   it("renders title and details", () => {
     render(
       <DndContext>
-        <KanbanCard
-          card={{ id: "card-1", title: "Task", details: "Notes" }}
-          onDelete={() => {}}
-        />
+        <KanbanCard card={baseCard} onDelete={() => {}} onEdit={() => {}} />
       </DndContext>
     );
     expect(screen.getByText("Task")).toBeInTheDocument();
     expect(screen.getByText("Notes")).toBeInTheDocument();
   });
 
-  it("calls onDelete when Remove is clicked", async () => {
+  it("calls onDelete when Remove is clicked", () => {
     const onDelete = vi.fn();
     render(
       <DndContext>
-        <KanbanCard
-          card={{ id: "card-1", title: "Task", details: "Notes" }}
-          onDelete={onDelete}
-        />
+        <KanbanCard card={baseCard} onDelete={onDelete} onEdit={() => {}} />
       </DndContext>
     );
     fireEvent.click(screen.getByRole("button", { name: /remove task/i }));
     expect(onDelete).toHaveBeenCalledWith("card-1");
+  });
+
+  it("calls onEdit when card title area is clicked", () => {
+    const onEdit = vi.fn();
+    render(
+      <DndContext>
+        <KanbanCard card={baseCard} onDelete={() => {}} onEdit={onEdit} />
+      </DndContext>
+    );
+    fireEvent.click(screen.getByRole("button", { name: /edit task/i }));
+    expect(onEdit).toHaveBeenCalledWith(baseCard);
+  });
+
+  it("shows priority dot for high priority", () => {
+    const card = { ...baseCard, priority: "high" as const };
+    render(
+      <DndContext>
+        <KanbanCard card={card} onDelete={() => {}} onEdit={() => {}} />
+      </DndContext>
+    );
+    const dot = document.querySelector(".bg-red-500");
+    expect(dot).toBeInTheDocument();
+  });
+
+  it("shows due date when set", () => {
+    const card = { ...baseCard, due_date: "2030-12-31" };
+    render(
+      <DndContext>
+        <KanbanCard card={card} onDelete={() => {}} onEdit={() => {}} />
+      </DndContext>
+    );
+    expect(screen.getByText(/due/i)).toBeInTheDocument();
   });
 });

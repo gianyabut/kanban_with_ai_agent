@@ -7,12 +7,9 @@ from pydantic import BaseModel, ValidationError
 from app.openrouter import OpenRouterError, chat_completion
 from app.schemas import BoardData
 from app.board_store import validate_board_payload
-from app.seed_data import SEED_COLUMNS
 
-ALLOWED_COLUMN_IDS = {column["id"] for column in SEED_COLUMNS}
-
-SYSTEM_PROMPT = """You are a Kanban board assistant. The user has a single board with exactly five fixed columns.
-You may rename columns, add cards, edit card title/details, move cards between columns, or delete cards by omitting them from cardIds.
+SYSTEM_PROMPT = """You are a Kanban board assistant. The user's board has a set of columns and cards.
+You may rename columns, add cards, edit card title/details/priority/due_date, move cards between columns, or delete cards by omitting them from cardIds.
 
 Respond with JSON only (no markdown), matching this schema:
 {
@@ -20,13 +17,17 @@ Respond with JSON only (no markdown), matching this schema:
   "board": null | { "columns": [...], "cards": { ... } }
 }
 
+Column schema: { "id": string, "title": string, "cardIds": [string] }
+Card schema: { "id": string, "title": string, "details": string, "priority": "none"|"low"|"medium"|"high", "due_date": null|"YYYY-MM-DD" }
+
 Rules:
 - Set "board" to null when no board change is needed (questions, clarifications).
-- When changing the board, return the FULL board state (all five columns, all cards).
-- Do not change column ids; only titles and card layout/content may change.
+- When changing the board, return the FULL board state (all columns, all cards).
+- Do NOT change column ids; only titles and card layout/content may change.
 - Card ids: use existing ids when editing/moving; new cards use pattern card-<random alphanum>.
 - Each card id appears in exactly one column's cardIds list.
-- Column ids: col-backlog, col-discovery, col-progress, col-review, col-done."""
+- All card ids in cards map must appear in exactly one column's cardIds.
+- priority defaults to "none" if not specified."""
 
 
 class AiChatError(Exception):
@@ -73,15 +74,15 @@ def parse_ai_reply(raw: str) -> AiReplyPayload:
 
 
 def validate_ai_board(board: BoardData, allowed_column_ids: set[str] | None = None) -> None:
-    allowed = allowed_column_ids or ALLOWED_COLUMN_IDS
     try:
         validate_board_payload(board)
     except ValueError as exc:
         raise AiChatError(str(exc)) from exc
 
-    column_ids = {column.id for column in board.columns}
-    if column_ids != allowed:
-        raise AiChatError("Column ids must not change")
+    if allowed_column_ids is not None:
+        column_ids = {column.id for column in board.columns}
+        if column_ids != allowed_column_ids:
+            raise AiChatError("Column ids must not change")
 
     referenced: set[str] = set()
     for column in board.columns:

@@ -11,6 +11,7 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { AiChatSidebar } from "@/components/AiChatSidebar";
+import { CardDetailModal } from "@/components/CardDetailModal";
 import { KanbanColumn } from "@/components/KanbanColumn";
 import { KanbanCardPreview } from "@/components/KanbanCardPreview";
 import { fetchBoard, saveBoard } from "@/lib/api";
@@ -31,6 +32,7 @@ export const KanbanBoard = ({ username, boardId, onLogout, onBackToBoards }: Kan
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
+  const [editingCard, setEditingCard] = useState<Card | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const renameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveCounterRef = useRef(0);
@@ -153,13 +155,28 @@ export const KanbanBoard = ({ username, boardId, onLogout, onBackToBoards }: Kan
       ...board,
       cards: {
         ...board.cards,
-        [id]: { id, title, details: details || "No details yet." },
+        [id]: { id, title, details: details || "No details yet.", priority: "none", due_date: null },
       },
       columns: board.columns.map((column) =>
         column.id === columnId
           ? { ...column, cardIds: [...column.cardIds, id] }
           : column
       ),
+    };
+    setBoard(next);
+    void persistBoard(next, previous);
+  };
+
+  const handleEditCard = (card: Card) => {
+    setEditingCard(card);
+  };
+
+  const handleSaveCard = (updated: Card) => {
+    if (!board) return;
+    const previous = board;
+    const next: BoardData = {
+      ...board,
+      cards: { ...board.cards, [updated.id]: updated },
     };
     setBoard(next);
     void persistBoard(next, previous);
@@ -305,6 +322,7 @@ export const KanbanBoard = ({ username, boardId, onLogout, onBackToBoards }: Kan
                   onRename={handleRenameColumn}
                   onAddCard={handleAddCard}
                   onDeleteCard={handleDeleteCard}
+                  onEditCard={handleEditCard}
                 />
               ))}
             </section>
@@ -319,6 +337,13 @@ export const KanbanBoard = ({ username, boardId, onLogout, onBackToBoards }: Kan
         </main>
       </div>
       <AiChatSidebar boardId={boardId} onBoardUpdate={applyBoardFromAi} />
+      {editingCard && (
+        <CardDetailModal
+          card={editingCard}
+          onSave={handleSaveCard}
+          onClose={() => setEditingCard(null)}
+        />
+      )}
     </div>
   );
 };

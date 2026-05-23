@@ -10,10 +10,8 @@ from app.seed_data import MVP_USERNAME
 
 logger = logging.getLogger(__name__)
 
-# Schema version 2:
-# - users: added password_hash, is_admin columns
-# - boards: removed UNIQUE(user_id), added name column and ON DELETE CASCADE
-_SCHEMA_V2 = """
+# Schema v3 adds priority/due_date to cards and relaxes columns.UNIQUE(board_id,position).
+_SCHEMA_V3 = """
 CREATE TABLE IF NOT EXISTS schema_version (
     version INTEGER NOT NULL,
     applied_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -38,8 +36,7 @@ CREATE TABLE IF NOT EXISTS columns (
     id TEXT PRIMARY KEY,
     board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
-    position INTEGER NOT NULL,
-    UNIQUE (board_id, position)
+    position INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS cards (
@@ -49,16 +46,19 @@ CREATE TABLE IF NOT EXISTS cards (
     title TEXT NOT NULL,
     details TEXT NOT NULL DEFAULT '',
     position INTEGER NOT NULL,
-    UNIQUE (column_id, position)
+    priority TEXT NOT NULL DEFAULT 'none',
+    due_date TEXT
 );
 """
 
-CURRENT_SCHEMA_VERSION = 2
+CURRENT_SCHEMA_VERSION = 3
 
 
 def _apply_migrations(conn: sqlite3.Connection, current_version: int) -> None:
     if current_version < 2:
         _migrate_v1_to_v2(conn)
+    if current_version < 3:
+        _migrate_v2_to_v3(conn)
 
 
 def _migrate_v1_to_v2(conn: sqlite3.Connection) -> None:
@@ -93,6 +93,19 @@ def _migrate_v1_to_v2(conn: sqlite3.Connection) -> None:
     logger.info("Schema migration v1→v2 complete")
 
 
+def _migrate_v2_to_v3(conn: sqlite3.Connection) -> None:
+    logger.info("Migrating schema from v2 to v3")
+    for ddl in [
+        "ALTER TABLE cards ADD COLUMN priority TEXT NOT NULL DEFAULT 'none'",
+        "ALTER TABLE cards ADD COLUMN due_date TEXT",
+    ]:
+        try:
+            conn.execute(ddl)
+        except sqlite3.OperationalError:
+            pass  # column already present
+    logger.info("Schema migration v2→v3 complete")
+
+
 def init_db(path: str | None = None, mvp_password: str | None = None) -> None:
     from app.auth import MVP_PASSWORD as _MVP_PASSWORD  # avoid top-level circular import
 
@@ -100,7 +113,7 @@ def init_db(path: str | None = None, mvp_password: str | None = None) -> None:
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
 
     with connect(db_path) as conn:
-        conn.executescript(_SCHEMA_V2)
+        conn.executescript(_SCHEMA_V3)
 
         # Determine current schema version and run any needed migrations.
         row = conn.execute("SELECT MAX(version) FROM schema_version").fetchone()
