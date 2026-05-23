@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { DndContext } from "@dnd-kit/core";
 import { KanbanCard } from "@/components/KanbanCard";
 
-const baseCard = { id: "card-1", title: "Task", details: "Notes", priority: "none" as const, due_date: null, assignee: null };
+const baseCard = { id: "card-1", title: "Task", details: "Notes", priority: "none" as const, due_date: null, assignee: null, labels: [] };
 
 describe("KanbanCard", () => {
   it("renders title and details", () => {
@@ -66,5 +66,25 @@ describe("KanbanCard", () => {
       </DndContext>
     );
     expect(screen.getByText("alice")).toBeInTheDocument();
+  });
+
+  it("shows labels when set", () => {
+    const card = { ...baseCard, labels: ["bug", "urgent"] };
+    render(
+      <DndContext>
+        <KanbanCard card={card} onDelete={() => {}} onEdit={() => {}} />
+      </DndContext>
+    );
+    expect(screen.getByText("Bug")).toBeInTheDocument();
+    expect(screen.getByText("Urgent")).toBeInTheDocument();
+  });
+
+  it("shows no labels when empty", () => {
+    render(
+      <DndContext>
+        <KanbanCard card={baseCard} onDelete={() => {}} onEdit={() => {}} />
+      </DndContext>
+    );
+    expect(screen.queryByText("Bug")).not.toBeInTheDocument();
   });
 });

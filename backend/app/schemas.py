@@ -9,6 +9,9 @@ MAX_BOARDS_PER_USER = 20
 PRIORITY_VALUES = {"none", "low", "medium", "high"}
 
 
+VALID_LABELS = {"bug", "feature", "design", "docs", "backend", "frontend", "urgent"}
+
+
 class Card(BaseModel):
     id: str = Field(max_length=100)
     title: str = Field(max_length=500)
@@ -16,6 +19,7 @@ class Card(BaseModel):
     priority: str = "none"
     due_date: str | None = None
     assignee: str | None = None
+    labels: list[str] = Field(default_factory=list)
 
 
 class Column(BaseModel):

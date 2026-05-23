@@ -18,6 +18,7 @@ const baseCard: Card = {
   priority: "none",
   due_date: null,
   assignee: null,
+  labels: [],
 };
 
 const mockComment: api.Comment = {
@@ -261,6 +262,45 @@ describe("CardDetailModal", () => {
       await userEvent.type(input, "Bad comment");
       await userEvent.click(screen.getByRole("button", { name: /post/i }));
       await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Failed to add comment"));
+    });
+  });
+
+  describe("labels", () => {
+    it("renders all label options", () => {
+      render(<CardDetailModal card={baseCard} onSave={() => {}} onClose={() => {}} />);
+      expect(screen.getByLabelText("Label: Bug")).toBeInTheDocument();
+      expect(screen.getByLabelText("Label: Feature")).toBeInTheDocument();
+      expect(screen.getByLabelText("Label: Urgent")).toBeInTheDocument();
+    });
+
+    it("pre-checks labels from card", () => {
+      const card = { ...baseCard, labels: ["bug", "feature"] };
+      render(<CardDetailModal card={card} onSave={() => {}} onClose={() => {}} />);
+      expect((screen.getByLabelText("Label: Bug") as HTMLInputElement).checked).toBe(true);
+      expect((screen.getByLabelText("Label: Feature") as HTMLInputElement).checked).toBe(true);
+      expect((screen.getByLabelText("Label: Urgent") as HTMLInputElement).checked).toBe(false);
+    });
+
+    it("saves selected labels on submit", async () => {
+      const onSave = vi.fn();
+      render(<CardDetailModal card={baseCard} onSave={onSave} onClose={() => {}} />);
+      await userEvent.click(screen.getByLabelText("Label: Bug"));
+      await userEvent.click(screen.getByLabelText("Label: Urgent"));
+      await userEvent.click(screen.getByRole("button", { name: /save/i }));
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ labels: expect.arrayContaining(["bug", "urgent"]) })
+      );
+    });
+
+    it("removes a label when unchecked", async () => {
+      const card = { ...baseCard, labels: ["bug"] };
+      const onSave = vi.fn();
+      render(<CardDetailModal card={card} onSave={onSave} onClose={() => {}} />);
+      await userEvent.click(screen.getByLabelText("Label: Bug"));
+      await userEvent.click(screen.getByRole("button", { name: /save/i }));
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ labels: [] })
+      );
     });
   });
 });

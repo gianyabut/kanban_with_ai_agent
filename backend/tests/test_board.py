@@ -131,3 +131,29 @@ def test_save_board_move_card_between_columns() -> None:
         reloaded = load_board(conn, board_id)
         review_col = next(c for c in reloaded.columns if c.id == "col-review")
         assert card_id in review_col.cardIds
+
+
+def test_card_labels_persisted(auth_client: TestClient, board_id: int) -> None:
+    board = auth_client.get(f"/api/boards/{board_id}").json()
+    board["cards"]["card-1"]["labels"] = ["bug", "urgent"]
+    resp = auth_client.put(f"/api/boards/{board_id}", json=board)
+    assert resp.status_code == 200
+    assert resp.json()["cards"]["card-1"]["labels"] == ["bug", "urgent"]
+
+    reloaded = auth_client.get(f"/api/boards/{board_id}").json()
+    assert reloaded["cards"]["card-1"]["labels"] == ["bug", "urgent"]
+
+
+def test_card_labels_default_empty(auth_client: TestClient, board_id: int) -> None:
+    board = auth_client.get(f"/api/boards/{board_id}").json()
+    assert board["cards"]["card-1"]["labels"] == []
+
+
+def test_card_labels_clearable(auth_client: TestClient, board_id: int) -> None:
+    board = auth_client.get(f"/api/boards/{board_id}").json()
+    board["cards"]["card-1"]["labels"] = ["feature"]
+    auth_client.put(f"/api/boards/{board_id}", json=board)
+
+    board["cards"]["card-1"]["labels"] = []
+    resp = auth_client.put(f"/api/boards/{board_id}", json=board)
+    assert resp.json()["cards"]["card-1"]["labels"] == []

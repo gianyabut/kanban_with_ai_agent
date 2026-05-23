@@ -1,7 +1,7 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import clsx from "clsx";
-import type { Card } from "@/lib/kanban";
+import { LABEL_OPTIONS, type Card } from "@/lib/kanban";
 
 type KanbanCardProps = {
   card: Card;
@@ -91,6 +91,25 @@ export const KanbanCard = ({ card, onDelete, onEdit }: KanbanCardProps) => {
             >
               Due {dueFmt}
             </p>
+          )}
+          {card.labels && card.labels.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {card.labels.map((labelId) => {
+                const opt = LABEL_OPTIONS.find((o) => o.id === labelId);
+                if (!opt) return null;
+                return (
+                  <span
+                    key={labelId}
+                    className={clsx(
+                      "rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide",
+                      opt.color
+                    )}
+                  >
+                    {opt.label}
+                  </span>
+                );
+              })}
+            </div>
           )}
           {card.assignee && (
             <p className="mt-1.5 flex items-center gap-1 text-[10px] text-[var(--gray-text)]">

@@ -10,6 +10,9 @@ from app.seed_data import MVP_USERNAME
 
 logger = logging.getLogger(__name__)
 
+# Schema v7 adds card labels (JSON array).
+_SCHEMA_V7_MIGRATION = "ALTER TABLE cards ADD COLUMN labels TEXT NOT NULL DEFAULT '[]'"
+
 # Schema v6 adds card assignee.
 _SCHEMA_V6_MIGRATION = "ALTER TABLE cards ADD COLUMN assignee TEXT"
 
@@ -77,7 +80,7 @@ CREATE TABLE IF NOT EXISTS cards (
 );
 """
 
-CURRENT_SCHEMA_VERSION = 6
+CURRENT_SCHEMA_VERSION = 7
 
 
 def _apply_migrations(conn: sqlite3.Connection, current_version: int) -> None:
@@ -91,6 +94,8 @@ def _apply_migrations(conn: sqlite3.Connection, current_version: int) -> None:
         _migrate_v4_to_v5(conn)
     if current_version < 6:
         _migrate_v5_to_v6(conn)
+    if current_version < 7:
+        _migrate_v6_to_v7(conn)
 
 
 def _migrate_v1_to_v2(conn: sqlite3.Connection) -> None:
@@ -159,6 +164,15 @@ def _migrate_v5_to_v6(conn: sqlite3.Connection) -> None:
     logger.info("Schema migration v5→v6 complete")
 
 
+def _migrate_v6_to_v7(conn: sqlite3.Connection) -> None:
+    logger.info("Migrating schema from v6 to v7")
+    try:
+        conn.execute(_SCHEMA_V7_MIGRATION)
+    except sqlite3.OperationalError:
+        pass  # column already present
+    logger.info("Schema migration v6→v7 complete")
+
+
 def init_db(path: str | None = None, mvp_password: str | None = None) -> None:
     from app.auth import MVP_PASSWORD as _MVP_PASSWORD  # avoid top-level circular import
 
@@ -169,10 +183,11 @@ def init_db(path: str | None = None, mvp_password: str | None = None) -> None:
         conn.executescript(_SCHEMA_V3)
         conn.executescript(_SCHEMA_V4)
         conn.executescript(_SCHEMA_V5)
-        try:
-            conn.execute(_SCHEMA_V6_MIGRATION)
-        except sqlite3.OperationalError:
-            pass  # column already present
+        for migration in [_SCHEMA_V6_MIGRATION, _SCHEMA_V7_MIGRATION]:
+            try:
+                conn.execute(migration)
+            except sqlite3.OperationalError:
+                pass  # column already present
 
         # Determine current schema version and run any needed migrations.
         row = conn.execute("SELECT MAX(version) FROM schema_version").fetchone()

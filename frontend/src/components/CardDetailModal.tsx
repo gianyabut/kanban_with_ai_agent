@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import type { Card, Priority } from "@/lib/kanban";
+import clsx from "clsx";
+import { LABEL_OPTIONS, type Card, type Priority } from "@/lib/kanban";
 import {
   addComment as apiAddComment,
   deleteComment as apiDeleteComment,
@@ -51,6 +52,7 @@ export const CardDetailModal = ({
   const [priority, setPriority] = useState<Priority>(card.priority);
   const [dueDate, setDueDate] = useState(card.due_date ?? "");
   const [assignee, setAssignee] = useState(card.assignee ?? "");
+  const [labels, setLabels] = useState<string[]>(card.labels ?? []);
   const [members, setMembers] = useState<BoardMember[]>([]);
 
   const [comments, setComments] = useState<Comment[]>([]);
@@ -98,6 +100,7 @@ export const CardDetailModal = ({
       priority,
       due_date: dueDate || null,
       assignee: assignee || null,
+      labels,
     });
     onClose();
   };
@@ -266,6 +269,41 @@ export const CardDetailModal = ({
                 </select>
               </div>
             )}
+
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--gray-text)]">
+                Labels
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Card labels">
+                {LABEL_OPTIONS.map((opt) => {
+                  const checked = labels.includes(opt.id);
+                  return (
+                    <label
+                      key={opt.id}
+                      className={clsx(
+                        "flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition",
+                        checked
+                          ? `${opt.color} border-current`
+                          : "border-[var(--stroke)] text-[var(--gray-text)] hover:border-current"
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        className="sr-only"
+                        checked={checked}
+                        onChange={() =>
+                          setLabels((prev) =>
+                            checked ? prev.filter((l) => l !== opt.id) : [...prev, opt.id]
+                          )
+                        }
+                        aria-label={`Label: ${opt.label}`}
+                      />
+                      {opt.label}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
 
             <div className="flex justify-end gap-2 pt-2">
               <button

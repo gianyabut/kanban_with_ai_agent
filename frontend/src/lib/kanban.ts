@@ -1,5 +1,17 @@
 export type Priority = "none" | "low" | "medium" | "high";
 
+export const LABEL_OPTIONS = [
+  { id: "bug", label: "Bug", color: "bg-red-100 text-red-700" },
+  { id: "feature", label: "Feature", color: "bg-blue-100 text-blue-700" },
+  { id: "design", label: "Design", color: "bg-purple-100 text-purple-700" },
+  { id: "docs", label: "Docs", color: "bg-green-100 text-green-700" },
+  { id: "backend", label: "Backend", color: "bg-slate-100 text-slate-700" },
+  { id: "frontend", label: "Frontend", color: "bg-teal-100 text-teal-700" },
+  { id: "urgent", label: "Urgent", color: "bg-orange-100 text-orange-700" },
+] as const;
+
+export type LabelId = (typeof LABEL_OPTIONS)[number]["id"];
+
 export type Card = {
   id: string;
   title: string;
@@ -7,6 +19,7 @@ export type Card = {
   priority: Priority;
   due_date: string | null;
   assignee: string | null;
+  labels: string[];
 };
 
 export type Column = {
@@ -26,7 +39,7 @@ const mkCard = (
   details: string,
   priority: Priority = "none",
   due_date: string | null = null
-): Card => ({ id, title, details, priority, due_date, assignee: null });
+): Card => ({ id, title, details, priority, due_date, assignee: null, labels: [] });
 
 export const initialData: BoardData = {
   columns: [

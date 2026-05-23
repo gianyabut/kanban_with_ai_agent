@@ -1,3 +1,4 @@
+import json
 import logging
 import sqlite3
 
@@ -299,7 +300,7 @@ def load_board(conn: sqlite3.Connection, board_id: int) -> BoardData:
         (board_id,),
     ).fetchall()
     card_rows = conn.execute(
-        "SELECT id, column_id, title, details, position, priority, due_date, assignee FROM cards"
+        "SELECT id, column_id, title, details, position, priority, due_date, assignee, labels FROM cards"
         " WHERE board_id = ? ORDER BY column_id, position",
         (board_id,),
     ).fetchall()
@@ -317,6 +318,7 @@ def load_board(conn: sqlite3.Connection, board_id: int) -> BoardData:
             "priority": row["priority"] or "none",
             "due_date": row["due_date"],
             "assignee": row["assignee"],
+            "labels": json.loads(row["labels"] or "[]"),
         }
 
     columns = [
@@ -381,11 +383,11 @@ def save_board(
                 conn.execute(
                     """
                     INSERT INTO cards (id, board_id, column_id, title, details, position,
-                                       priority, due_date, assignee)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                       priority, due_date, assignee, labels)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (card.id, board_id, column.id, card.title, card.details, position,
-                     card.priority, card.due_date, card.assignee),
+                     card.priority, card.due_date, card.assignee, json.dumps(card.labels)),
                 )
 
         conn.commit()
