@@ -17,6 +17,7 @@ import { CardDetailModal } from "@/components/CardDetailModal";
 import { KanbanColumn } from "@/components/KanbanColumn";
 import { UserSettingsModal } from "@/components/UserSettingsModal";
 import { KanbanCardPreview } from "@/components/KanbanCardPreview";
+import { useToast } from "@/components/Toast";
 import { addColumn, deleteColumn, fetchBoard, saveBoard } from "@/lib/api";
 import { kanbanCollisionDetection, resolveDropTargetId } from "@/lib/dnd";
 import { createId, moveCard, type BoardData, type Card } from "@/lib/kanban";
@@ -60,9 +61,9 @@ type KanbanBoardProps = {
 };
 
 export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBoards }: KanbanBoardProps) => {
+  const { addToast } = useToast();
   const [board, setBoard] = useState<BoardData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [editingCard, setEditingCard] = useState<Card | null>(null);
   const [newColumnName, setNewColumnName] = useState("");
@@ -82,7 +83,6 @@ export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBo
 
   const persistBoard = useCallback(async (next: BoardData, previous?: BoardData) => {
     const id = ++saveCounterRef.current;
-    setSaveError(null);
     try {
       const saved = await saveBoard(boardId, next);
       if (saveCounterRef.current === id) {
@@ -90,13 +90,13 @@ export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBo
       }
     } catch {
       if (saveCounterRef.current === id) {
-        setSaveError("Could not save changes. Try again.");
+        addToast("Could not save changes. Try again.", "error");
         if (previous) {
           setBoard(previous);
         }
       }
     }
-  }, [boardId]);
+  }, [boardId, addToast]);
 
   const scheduleRenameSave = useCallback(
     (next: BoardData) => {
@@ -223,13 +223,13 @@ export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBo
     const name = newColumnName.trim();
     if (!name || addingColumn) return;
     setAddingColumn(true);
-    setSaveError(null);
     try {
       const updated = await addColumn(boardId, name);
       setBoard(updated);
       setNewColumnName("");
+      addToast(`Column "${name}" added.`, "success");
     } catch {
-      setSaveError("Could not add column. Try again.");
+      addToast("Could not add column. Try again.", "error");
     } finally {
       setAddingColumn(false);
     }
@@ -237,12 +237,12 @@ export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBo
 
   const handleDeleteColumn = async (columnId: string) => {
     if (!board) return;
-    setSaveError(null);
     try {
       const updated = await deleteColumn(boardId, columnId);
       setBoard(updated);
+      addToast("Column deleted.", "success");
     } catch {
-      setSaveError("Could not delete column. Try again.");
+      addToast("Could not delete column. Try again.", "error");
     }
   };
 
@@ -299,12 +299,6 @@ export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBo
         <div className="pointer-events-none absolute bottom-0 right-0 h-[520px] w-[520px] translate-x-1/4 translate-y-1/4 rounded-full bg-[radial-gradient(circle,_rgba(117,57,145,0.18)_0%,_rgba(117,57,145,0.05)_55%,_transparent_75%)]" />
 
         <main className="relative mx-auto flex min-h-screen max-w-[1500px] flex-col gap-6 px-4 pb-10 pt-6 lg:px-6 lg:pt-8">
-          {saveError && (
-            <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-              {saveError}
-            </p>
-          )}
-
           <header className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--stroke)] bg-white/80 px-6 py-4 shadow-[var(--shadow)] backdrop-blur">
             <div className="flex items-center gap-3">
               <button

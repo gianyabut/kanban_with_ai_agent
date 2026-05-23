@@ -115,3 +115,122 @@ def test_activity_visible_to_member(auth_client: TestClient, board_id: int) -> N
     viewer.post("/api/auth/login", json={"username": "viewer_activity", "password": "Password1!"})
     resp = viewer.get(f"/api/boards/{board_id}/activity")
     assert resp.status_code == 200
+
+
+def test_activity_card_added(auth_client: TestClient, board_id: int) -> None:
+    board = auth_client.get(f"/api/boards/{board_id}").json()
+    first_col_id = board["columns"][0]["id"]
+
+    new_card_id = "card-test-added"
+    new_board = {
+        "columns": [
+            {
+                "id": col["id"],
+                "title": col["title"],
+                "cardIds": col["cardIds"] + ([new_card_id] if col["id"] == first_col_id else []),
+            }
+            for col in board["columns"]
+        ],
+        "cards": {
+            **board["cards"],
+            new_card_id: {
+                "id": new_card_id, "title": "New Test Card", "details": "",
+                "priority": "none", "due_date": None, "assignee": None, "labels": [],
+            },
+        },
+    }
+    resp = auth_client.put(f"/api/boards/{board_id}", json=new_board)
+    assert resp.status_code == 200
+
+    activity = auth_client.get(f"/api/boards/{board_id}/activity").json()
+    added = [e for e in activity if e["action"] == "card_added"]
+    assert len(added) == 1
+    assert added[0]["target_name"] == "New Test Card"
+    assert added[0]["target_type"] == "card"
+
+
+def test_activity_card_deleted(auth_client: TestClient, board_id: int) -> None:
+    board = auth_client.get(f"/api/boards/{board_id}").json()
+    # Remove the first card from the first column
+    first_col = board["columns"][0]
+    if not first_col["cardIds"]:
+        pytest.skip("No cards in first column")
+    removed_card_id = first_col["cardIds"][0]
+    removed_card_title = board["cards"][removed_card_id]["title"]
+
+    new_board = {
+        "columns": [
+            {
+                "id": col["id"],
+                "title": col["title"],
+                "cardIds": [c for c in col["cardIds"] if c != removed_card_id],
+            }
+            for col in board["columns"]
+        ],
+        "cards": {k: v for k, v in board["cards"].items() if k != removed_card_id},
+    }
+    resp = auth_client.put(f"/api/boards/{board_id}", json=new_board)
+    assert resp.status_code == 200
+
+    activity = auth_client.get(f"/api/boards/{board_id}/activity").json()
+    deleted = [e for e in activity if e["action"] == "card_deleted"]
+    assert len(deleted) == 1
+    assert deleted[0]["target_name"] == removed_card_title
+
+
+def test_activity_card_moved(auth_client: TestClient, board_id: int) -> None:
+    board = auth_client.get(f"/api/boards/{board_id}").json()
+    # Move first card of first column to second column
+    first_col = board["columns"][0]
+    second_col = board["columns"][1]
+    if not first_col["cardIds"]:
+        pytest.skip("No cards in first column to move")
+    moved_card_id = first_col["cardIds"][0]
+    moved_card_title = board["cards"][moved_card_id]["title"]
+
+    new_board = {
+        "columns": [
+            {
+                "id": col["id"],
+                "title": col["title"],
+                "cardIds": (
+                    [c for c in col["cardIds"] if c != moved_card_id]
+                    if col["id"] == first_col["id"]
+                    else col["cardIds"] + ([moved_card_id] if col["id"] == second_col["id"] else [])
+                ),
+            }
+            for col in board["columns"]
+        ],
+        "cards": board["cards"],
+    }
+    resp = auth_client.put(f"/api/boards/{board_id}", json=new_board)
+    assert resp.status_code == 200
+
+    activity = auth_client.get(f"/api/boards/{board_id}/activity").json()
+    moved = [e for e in activity if e["action"] == "card_moved"]
+    assert len(moved) == 1
+    assert moved[0]["target_name"] == moved_card_title
+    assert moved[0]["extra"]["from"] == first_col["title"]
+    assert moved[0]["extra"]["to"] == second_col["title"]
+
+
+def test_activity_card_edit_does_not_log(auth_client: TestClient, board_id: int) -> None:
+    """Editing a card's title/details should not generate activity entries."""
+    board = auth_client.get(f"/api/boards/{board_id}").json()
+    first_col = board["columns"][0]
+    if not first_col["cardIds"]:
+        pytest.skip("No cards to edit")
+    card_id = first_col["cardIds"][0]
+
+    updated_board = {
+        "columns": board["columns"],
+        "cards": {
+            **board["cards"],
+            card_id: {**board["cards"][card_id], "title": "Updated Title"},
+        },
+    }
+    auth_client.put(f"/api/boards/{board_id}", json=updated_board)
+
+    activity = auth_client.get(f"/api/boards/{board_id}/activity").json()
+    card_events = [e for e in activity if e.get("target_type") == "card"]
+    assert card_events == [], f"Unexpected card activity: {card_events}"

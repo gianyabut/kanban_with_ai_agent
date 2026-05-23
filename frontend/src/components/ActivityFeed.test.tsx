@@ -99,4 +99,76 @@ describe("ActivityFeed", () => {
     render(<ActivityFeed boardId={42} />);
     await waitFor(() => expect(api.fetchActivity).toHaveBeenCalledWith(42));
   });
+
+  it("shows card_added activity", async () => {
+    const entries: api.ActivityEntry[] = [{
+      id: 4,
+      board_id: 5,
+      username: "alice",
+      action: "card_added",
+      target_type: "card",
+      target_id: "card-1",
+      target_name: "Fix login bug",
+      extra: null,
+      created_at: "2026-01-03T09:00:00",
+    }];
+    vi.mocked(api.fetchActivity).mockResolvedValue(entries);
+    render(<ActivityFeed boardId={5} />);
+    await waitFor(() => screen.getByTestId("activity-4"));
+    expect(screen.getByText(/added card "Fix login bug"/)).toBeInTheDocument();
+  });
+
+  it("shows card_deleted activity", async () => {
+    const entries: api.ActivityEntry[] = [{
+      id: 5,
+      board_id: 5,
+      username: "bob",
+      action: "card_deleted",
+      target_type: "card",
+      target_id: "card-2",
+      target_name: "Old task",
+      extra: null,
+      created_at: "2026-01-03T10:00:00",
+    }];
+    vi.mocked(api.fetchActivity).mockResolvedValue(entries);
+    render(<ActivityFeed boardId={5} />);
+    await waitFor(() => screen.getByTestId("activity-5"));
+    expect(screen.getByText(/deleted card "Old task"/)).toBeInTheDocument();
+  });
+
+  it("shows card_moved activity with from/to columns", async () => {
+    const entries: api.ActivityEntry[] = [{
+      id: 6,
+      board_id: 5,
+      username: "alice",
+      action: "card_moved",
+      target_type: "card",
+      target_id: "card-3",
+      target_name: "Deploy feature",
+      extra: { from: "Backlog", to: "In Progress" },
+      created_at: "2026-01-03T11:00:00",
+    }];
+    vi.mocked(api.fetchActivity).mockResolvedValue(entries);
+    render(<ActivityFeed boardId={5} />);
+    await waitFor(() => screen.getByTestId("activity-6"));
+    expect(screen.getByText(/moved "Deploy feature" from "Backlog" to "In Progress"/)).toBeInTheDocument();
+  });
+
+  it("shows card_moved activity without extra gracefully", async () => {
+    const entries: api.ActivityEntry[] = [{
+      id: 7,
+      board_id: 5,
+      username: "alice",
+      action: "card_moved",
+      target_type: "card",
+      target_id: "card-4",
+      target_name: "Mystery card",
+      extra: null,
+      created_at: "2026-01-03T12:00:00",
+    }];
+    vi.mocked(api.fetchActivity).mockResolvedValue(entries);
+    render(<ActivityFeed boardId={5} />);
+    await waitFor(() => screen.getByTestId("activity-7"));
+    expect(screen.getByText(/moved card "Mystery card"/)).toBeInTheDocument();
+  });
 });

@@ -14,6 +14,15 @@ const ACTION_LABELS: Record<string, (entry: ActivityEntry) => string> = {
   board_renamed: (e) => `renamed board to "${e.target_name}"`,
   member_added: (e) => `added ${e.target_name} as member`,
   member_removed: (e) => `removed ${e.target_name} from board`,
+  card_added: (e) => `added card "${e.target_name}"`,
+  card_deleted: (e) => `deleted card "${e.target_name}"`,
+  card_moved: (e) => {
+    const from = typeof e.extra?.from === "string" ? e.extra.from : null;
+    const to = typeof e.extra?.to === "string" ? e.extra.to : null;
+    return from && to
+      ? `moved "${e.target_name}" from "${from}" to "${to}"`
+      : `moved card "${e.target_name}"`;
+  },
 };
 
 const formatTime = (dateStr: string): string => {

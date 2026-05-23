@@ -429,11 +429,69 @@ def _validate_board_payload(data: BoardData) -> None:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+def _diff_board_activity(
+    conn: sqlite3.Connection,
+    board_id: int,
+    username: str,
+    old_board: BoardData,
+    new_board: BoardData,
+) -> None:
+    """Log card add/delete/move events by comparing old vs new board state."""
+    old_card_col: dict[str, str] = {
+        card_id: col.id
+        for col in old_board.columns
+        for card_id in col.cardIds
+    }
+    new_card_col: dict[str, str] = {
+        card_id: col.id
+        for col in new_board.columns
+        for card_id in col.cardIds
+    }
+
+    col_title: dict[str, str] = {col.id: col.title for col in new_board.columns}
+    old_col_title: dict[str, str] = {col.id: col.title for col in old_board.columns}
+
+    for card_id, col_id in new_card_col.items():
+        if card_id not in old_card_col:
+            card = new_board.cards.get(card_id)
+            _log_activity(
+                conn, board_id, username, "card_added",
+                target_type="card", target_id=card_id,
+                target_name=card.title if card else card_id,
+            )
+
+    for card_id, col_id in old_card_col.items():
+        if card_id not in new_card_col:
+            card = old_board.cards.get(card_id)
+            _log_activity(
+                conn, board_id, username, "card_deleted",
+                target_type="card", target_id=card_id,
+                target_name=card.title if card else card_id,
+            )
+
+    for card_id in new_card_col:
+        if card_id in old_card_col and new_card_col[card_id] != old_card_col[card_id]:
+            card = new_board.cards.get(card_id)
+            from_col = old_card_col[card_id]
+            to_col = new_card_col[card_id]
+            _log_activity(
+                conn, board_id, username, "card_moved",
+                target_type="card", target_id=card_id,
+                target_name=card.title if card else card_id,
+                extra={
+                    "from": old_col_title.get(from_col, from_col),
+                    "to": col_title.get(to_col, to_col),
+                },
+            )
+
+
 def save_board(
     conn: sqlite3.Connection, username: str, board_id: int, data: BoardData
 ) -> BoardData:
     _validate_board_payload(data)
     _require_board_access(conn, board_id, username)
+
+    old_board = load_board(conn, board_id)
 
     try:
         conn.execute("BEGIN")
@@ -456,6 +514,7 @@ def save_board(
                      card.priority, card.due_date, card.assignee, json.dumps(card.labels)),
                 )
 
+        _diff_board_activity(conn, board_id, username, old_board, data)
         conn.commit()
     except HTTPException:
         conn.rollback()
