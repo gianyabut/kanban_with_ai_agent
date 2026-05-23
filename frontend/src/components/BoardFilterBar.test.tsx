@@ -61,7 +61,7 @@ describe("BoardFilterBar", () => {
     const onChange = vi.fn();
     render(
       <BoardFilterBar
-        filter={{ search: "test", priority: "high", overdue: true, assignee: "all" }}
+        filter={{ search: "test", priority: "high", overdue: true, assignee: "all", label: "all" }}
         onChange={onChange}
       />
     );
@@ -101,6 +101,23 @@ describe("BoardFilterBar", () => {
         currentUsername="alice"
       />
     );
+    expect(screen.getByRole("button", { name: /clear/i })).toBeInTheDocument();
+  });
+
+  it("shows label filter dropdown", () => {
+    render(<BoardFilterBar filter={DEFAULT_FILTER} onChange={() => {}} />);
+    expect(screen.getByLabelText("Filter by label")).toBeInTheDocument();
+  });
+
+  it("calls onChange with selected label", async () => {
+    const onChange = vi.fn();
+    render(<BoardFilterBar filter={DEFAULT_FILTER} onChange={onChange} />);
+    await userEvent.selectOptions(screen.getByLabelText("Filter by label"), "bug");
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ label: "bug" }));
+  });
+
+  it("shows clear button when label filter is active", () => {
+    render(<BoardFilterBar filter={{ ...DEFAULT_FILTER, label: "bug" }} onChange={() => {}} />);
     expect(screen.getByRole("button", { name: /clear/i })).toBeInTheDocument();
   });
 });

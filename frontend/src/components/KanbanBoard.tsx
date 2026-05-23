@@ -44,6 +44,9 @@ const cardMatchesFilter = (card: Card, filter: BoardFilter, username?: string): 
   if (filter.assignee === "unassigned" && card.assignee !== null) {
     return false;
   }
+  if (filter.label !== "all" && !(card.labels ?? []).includes(filter.label)) {
+    return false;
+  }
   return true;
 };
 
@@ -187,7 +190,7 @@ export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBo
       ...board,
       cards: {
         ...board.cards,
-        [id]: { id, title, details: details || "No details yet.", priority: "none", due_date: null, assignee: null },
+        [id]: { id, title, details: details || "No details yet.", priority: "none", due_date: null, assignee: null, labels: [] },
       },
       columns: board.columns.map((column) =>
         column.id === columnId

@@ -1,13 +1,14 @@
 "use client";
 
 import clsx from "clsx";
-import type { Priority } from "@/lib/kanban";
+import { LABEL_OPTIONS, type Priority } from "@/lib/kanban";
 
 export type BoardFilter = {
   search: string;
   priority: Priority | "all";
   overdue: boolean;
   assignee: "all" | "mine" | "unassigned";
+  label: string | "all";
 };
 
 export const DEFAULT_FILTER: BoardFilter = {
@@ -15,10 +16,11 @@ export const DEFAULT_FILTER: BoardFilter = {
   priority: "all",
   overdue: false,
   assignee: "all",
+  label: "all",
 };
 
 export const isFilterActive = (f: BoardFilter) =>
-  f.search.trim() !== "" || f.priority !== "all" || f.overdue || f.assignee !== "all";
+  f.search.trim() !== "" || f.priority !== "all" || f.overdue || f.assignee !== "all" || f.label !== "all";
 
 type BoardFilterBarProps = {
   filter: BoardFilter;
@@ -102,6 +104,20 @@ export const BoardFilterBar = ({ filter, onChange, currentUsername }: BoardFilte
           <option value="unassigned">Unassigned</option>
         </select>
       )}
+
+      <select
+        aria-label="Filter by label"
+        value={filter.label}
+        onChange={(e) => onChange({ ...filter, label: e.target.value })}
+        className="rounded-full border border-[var(--stroke)] bg-white px-3 py-1.5 text-xs text-[var(--navy-dark)] outline-none focus:border-[var(--primary-blue)]"
+      >
+        <option value="all">All labels</option>
+        {LABEL_OPTIONS.map((opt) => (
+          <option key={opt.id} value={opt.id}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
 
       {active && (
         <button
