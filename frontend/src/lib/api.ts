@@ -183,6 +183,40 @@ export const changePassword = async (
   if (!response.ok) throw new Error("Failed to change password");
 };
 
+export type Comment = {
+  id: number;
+  card_id: string;
+  board_id: number;
+  username: string;
+  content: string;
+  created_at: string;
+};
+
+export const fetchComments = async (boardId: number, cardId: string): Promise<Comment[]> => {
+  const response = await apiFetch(`/api/boards/${boardId}/cards/${cardId}/comments`);
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (!response.ok) throw new Error("Failed to load comments");
+  return (await response.json()) as Comment[];
+};
+
+export const addComment = async (boardId: number, cardId: string, content: string): Promise<Comment> => {
+  const response = await apiFetch(`/api/boards/${boardId}/cards/${cardId}/comments`, {
+    method: "POST",
+    body: JSON.stringify({ content }),
+  });
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (!response.ok) throw new Error("Failed to add comment");
+  return (await response.json()) as Comment;
+};
+
+export const deleteComment = async (boardId: number, cardId: string, commentId: number): Promise<void> => {
+  const response = await apiFetch(`/api/boards/${boardId}/cards/${cardId}/comments/${commentId}`, {
+    method: "DELETE",
+  });
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (!response.ok) throw new Error("Failed to delete comment");
+};
+
 export const sendChat = async (
   boardId: number,
   message: string,

@@ -8,9 +8,10 @@ vi.mock("@/lib/api", () => ({
   saveBoard: vi.fn(),
   addColumn: vi.fn(),
   deleteColumn: vi.fn(),
+  fetchComments: vi.fn(),
 }));
 
-import { fetchBoard, saveBoard, addColumn, deleteColumn } from "@/lib/api";
+import { fetchBoard, saveBoard, addColumn, deleteColumn, fetchComments } from "@/lib/api";
 
 const getFirstColumn = () => screen.getAllByTestId(/^column-/)[0];
 
@@ -25,6 +26,7 @@ const defaultProps = {
 const mockBoardLoaded = () => {
   vi.mocked(fetchBoard).mockResolvedValue(initialData);
   vi.mocked(saveBoard).mockImplementation(async (_id, board) => board);
+  vi.mocked(fetchComments).mockResolvedValue([]);
 };
 
 describe("KanbanBoard", () => {

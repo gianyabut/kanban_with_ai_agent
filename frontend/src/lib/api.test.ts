@@ -1,12 +1,15 @@
 import { initialData } from "@/lib/kanban";
 import {
   addColumn,
+  addComment,
   changePassword,
   createBoard,
   deleteBoard,
   deleteColumn,
+  deleteComment,
   fetchBoard,
   fetchBoards,
+  fetchComments,
   fetchMe,
   fetchProfile,
   login,
@@ -305,6 +308,70 @@ describe("api", () => {
   it("changePassword throws on other error", async () => {
     vi.mocked(fetch).mockResolvedValue({ status: 500, ok: false } as Response);
     await expect(changePassword("old", "newpass1")).rejects.toThrow("Failed to change password");
+  });
+
+  it("fetchComments returns comment list", async () => {
+    const comments = [{ id: 1, card_id: "c1", board_id: 1, username: "user", content: "hi", created_at: "2025-01-01" }];
+    vi.mocked(fetch).mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: async () => comments,
+    } as Response);
+    await expect(fetchComments(1, "c1")).resolves.toEqual(comments);
+    expect(fetch).toHaveBeenCalledWith("/api/boards/1/cards/c1/comments", expect.anything());
+  });
+
+  it("fetchComments throws on 401", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 401, ok: false } as Response);
+    await expect(fetchComments(1, "c1")).rejects.toThrow("Not authenticated");
+  });
+
+  it("fetchComments throws on other error", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 500, ok: false } as Response);
+    await expect(fetchComments(1, "c1")).rejects.toThrow("Failed to load comments");
+  });
+
+  it("addComment posts content and returns comment", async () => {
+    const comment = { id: 2, card_id: "c1", board_id: 1, username: "user", content: "hello", created_at: "2025-01-01" };
+    vi.mocked(fetch).mockResolvedValue({
+      status: 201,
+      ok: true,
+      json: async () => comment,
+    } as Response);
+    await expect(addComment(1, "c1", "hello")).resolves.toEqual(comment);
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/boards/1/cards/c1/comments",
+      expect.objectContaining({ method: "POST" })
+    );
+  });
+
+  it("addComment throws on 401", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 401, ok: false } as Response);
+    await expect(addComment(1, "c1", "x")).rejects.toThrow("Not authenticated");
+  });
+
+  it("addComment throws on other error", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 500, ok: false } as Response);
+    await expect(addComment(1, "c1", "x")).rejects.toThrow("Failed to add comment");
+  });
+
+  it("deleteComment sends DELETE request", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 204, ok: true } as Response);
+    await expect(deleteComment(1, "c1", 5)).resolves.toBeUndefined();
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/boards/1/cards/c1/comments/5",
+      expect.objectContaining({ method: "DELETE" })
+    );
+  });
+
+  it("deleteComment throws on 401", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 401, ok: false } as Response);
+    await expect(deleteComment(1, "c1", 5)).rejects.toThrow("Not authenticated");
+  });
+
+  it("deleteComment throws on other error", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 500, ok: false } as Response);
+    await expect(deleteComment(1, "c1", 5)).rejects.toThrow("Failed to delete comment");
   });
 
   it("saveBoard sends PUT with board json", async () => {

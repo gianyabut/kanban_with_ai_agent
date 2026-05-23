@@ -1,7 +1,14 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CardDetailModal } from "@/components/CardDetailModal";
 import type { Card } from "@/lib/kanban";
+import * as api from "@/lib/api";
+
+vi.mock("@/lib/api", () => ({
+  fetchComments: vi.fn(),
+  addComment: vi.fn(),
+  deleteComment: vi.fn(),
+}));
 
 const baseCard: Card = {
   id: "card-1",
@@ -11,7 +18,22 @@ const baseCard: Card = {
   due_date: null,
 };
 
+const mockComment: api.Comment = {
+  id: 1,
+  card_id: "card-1",
+  board_id: 10,
+  username: "user",
+  content: "Test comment",
+  created_at: "2025-01-01T12:00:00",
+};
+
 describe("CardDetailModal", () => {
+  beforeEach(() => {
+    vi.mocked(api.fetchComments).mockResolvedValue([]);
+    vi.mocked(api.addComment).mockResolvedValue(mockComment);
+    vi.mocked(api.deleteComment).mockResolvedValue(undefined);
+  });
+
   it("renders with pre-filled fields", () => {
     render(<CardDetailModal card={baseCard} onSave={() => {}} onClose={() => {}} />);
     expect(screen.getByDisplayValue("Original title")).toBeInTheDocument();
@@ -98,5 +120,120 @@ describe("CardDetailModal", () => {
     await userEvent.clear(dateInput);
     await userEvent.click(screen.getByRole("button", { name: /save/i }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ due_date: null }));
+  });
+
+  describe("comments", () => {
+    it("does not show comments section without boardId", () => {
+      render(<CardDetailModal card={baseCard} onSave={() => {}} onClose={() => {}} />);
+      expect(screen.queryByLabelText("New comment")).not.toBeInTheDocument();
+    });
+
+    it("shows comments section when boardId is provided", async () => {
+      render(
+        <CardDetailModal
+          card={baseCard}
+          boardId={10}
+          username="user"
+          onSave={() => {}}
+          onClose={() => {}}
+        />
+      );
+      expect(screen.getByLabelText("New comment")).toBeInTheDocument();
+      await waitFor(() => expect(api.fetchComments).toHaveBeenCalledWith(10, "card-1"));
+    });
+
+    it("loads and displays existing comments", async () => {
+      vi.mocked(api.fetchComments).mockResolvedValue([mockComment]);
+      render(
+        <CardDetailModal
+          card={baseCard}
+          boardId={10}
+          username="user"
+          onSave={() => {}}
+          onClose={() => {}}
+        />
+      );
+      await waitFor(() => expect(screen.getByText("Test comment")).toBeInTheDocument());
+      expect(screen.getByText("user")).toBeInTheDocument();
+    });
+
+    it("adds a new comment", async () => {
+      render(
+        <CardDetailModal
+          card={baseCard}
+          boardId={10}
+          username="user"
+          onSave={() => {}}
+          onClose={() => {}}
+        />
+      );
+      const input = screen.getByLabelText("New comment");
+      await userEvent.type(input, "Test comment");
+      await userEvent.click(screen.getByRole("button", { name: /post/i }));
+      await waitFor(() =>
+        expect(api.addComment).toHaveBeenCalledWith(10, "card-1", "Test comment")
+      );
+      await waitFor(() => expect(screen.getByText("Test comment")).toBeInTheDocument());
+    });
+
+    it("shows delete button only for own comments", async () => {
+      vi.mocked(api.fetchComments).mockResolvedValue([
+        mockComment,
+        { ...mockComment, id: 2, username: "other" },
+      ]);
+      render(
+        <CardDetailModal
+          card={baseCard}
+          boardId={10}
+          username="user"
+          onSave={() => {}}
+          onClose={() => {}}
+        />
+      );
+      await waitFor(() => expect(screen.getByTestId("comment-1")).toBeInTheDocument());
+      const ownComment = screen.getByTestId("comment-1");
+      const otherComment = screen.getByTestId("comment-2");
+      expect(ownComment.querySelector("[aria-label]")).toBeTruthy();
+      expect(
+        otherComment.querySelector('[aria-label^="Delete comment"]')
+      ).toBeNull();
+    });
+
+    it("deletes a comment when delete button is clicked", async () => {
+      vi.mocked(api.fetchComments).mockResolvedValue([mockComment]);
+      render(
+        <CardDetailModal
+          card={baseCard}
+          boardId={10}
+          username="user"
+          onSave={() => {}}
+          onClose={() => {}}
+        />
+      );
+      await waitFor(() => expect(screen.getByText("Test comment")).toBeInTheDocument());
+      const deleteBtn = screen.getByRole("button", { name: /delete comment/i });
+      await userEvent.click(deleteBtn);
+      await waitFor(() =>
+        expect(api.deleteComment).toHaveBeenCalledWith(10, "card-1", 1)
+      );
+      await waitFor(() => expect(screen.queryByText("Test comment")).not.toBeInTheDocument());
+    });
+
+    it("shows error when adding comment fails", async () => {
+      vi.mocked(api.addComment).mockRejectedValue(new Error("Failed to add comment"));
+      render(
+        <CardDetailModal
+          card={baseCard}
+          boardId={10}
+          username="user"
+          onSave={() => {}}
+          onClose={() => {}}
+        />
+      );
+      const input = screen.getByLabelText("New comment");
+      await userEvent.type(input, "Bad comment");
+      await userEvent.click(screen.getByRole("button", { name: /post/i }));
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Failed to add comment"));
+    });
   });
 });

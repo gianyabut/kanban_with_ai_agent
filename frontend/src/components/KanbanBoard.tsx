@@ -445,6 +445,8 @@ export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBo
       {editingCard && (
         <CardDetailModal
           card={editingCard}
+          boardId={boardId}
+          username={username}
           onSave={handleSaveCard}
           onClose={() => setEditingCard(null)}
         />
