@@ -299,7 +299,7 @@ def load_board(conn: sqlite3.Connection, board_id: int) -> BoardData:
         (board_id,),
     ).fetchall()
     card_rows = conn.execute(
-        "SELECT id, column_id, title, details, position, priority, due_date FROM cards"
+        "SELECT id, column_id, title, details, position, priority, due_date, assignee FROM cards"
         " WHERE board_id = ? ORDER BY column_id, position",
         (board_id,),
     ).fetchall()
@@ -316,6 +316,7 @@ def load_board(conn: sqlite3.Connection, board_id: int) -> BoardData:
             "details": row["details"],
             "priority": row["priority"] or "none",
             "due_date": row["due_date"],
+            "assignee": row["assignee"],
         }
 
     columns = [
@@ -380,11 +381,11 @@ def save_board(
                 conn.execute(
                     """
                     INSERT INTO cards (id, board_id, column_id, title, details, position,
-                                       priority, due_date)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                       priority, due_date, assignee)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (card.id, board_id, column.id, card.title, card.details, position,
-                     card.priority, card.due_date),
+                     card.priority, card.due_date, card.assignee),
                 )
 
         conn.commit()

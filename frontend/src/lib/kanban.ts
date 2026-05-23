@@ -6,6 +6,7 @@ export type Card = {
   details: string;
   priority: Priority;
   due_date: string | null;
+  assignee: string | null;
 };
 
 export type Column = {
@@ -25,7 +26,7 @@ const mkCard = (
   details: string,
   priority: Priority = "none",
   due_date: string | null = null
-): Card => ({ id, title, details, priority, due_date });
+): Card => ({ id, title, details, priority, due_date, assignee: null });
 
 export const initialData: BoardData = {
   columns: [

@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { DndContext } from "@dnd-kit/core";
 import { KanbanCard } from "@/components/KanbanCard";
 
-const baseCard = { id: "card-1", title: "Task", details: "Notes", priority: "none" as const, due_date: null };
+const baseCard = { id: "card-1", title: "Task", details: "Notes", priority: "none" as const, due_date: null, assignee: null };
 
 describe("KanbanCard", () => {
   it("renders title and details", () => {
@@ -56,5 +56,15 @@ describe("KanbanCard", () => {
       </DndContext>
     );
     expect(screen.getByText(/due/i)).toBeInTheDocument();
+  });
+
+  it("shows assignee when set", () => {
+    const card = { ...baseCard, assignee: "alice" };
+    render(
+      <DndContext>
+        <KanbanCard card={card} onDelete={() => {}} onEdit={() => {}} />
+      </DndContext>
+    );
+    expect(screen.getByText("alice")).toBeInTheDocument();
   });
 });

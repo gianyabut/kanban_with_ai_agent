@@ -181,7 +181,7 @@ export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBo
       ...board,
       cards: {
         ...board.cards,
-        [id]: { id, title, details: details || "No details yet.", priority: "none", due_date: null },
+        [id]: { id, title, details: details || "No details yet.", priority: "none", due_date: null, assignee: null },
       },
       columns: board.columns.map((column) =>
         column.id === columnId

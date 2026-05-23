@@ -8,6 +8,7 @@ vi.mock("@/lib/api", () => ({
   fetchComments: vi.fn(),
   addComment: vi.fn(),
   deleteComment: vi.fn(),
+  fetchMembers: vi.fn(),
 }));
 
 const baseCard: Card = {
@@ -16,6 +17,7 @@ const baseCard: Card = {
   details: "Original details",
   priority: "none",
   due_date: null,
+  assignee: null,
 };
 
 const mockComment: api.Comment = {
@@ -32,6 +34,10 @@ describe("CardDetailModal", () => {
     vi.mocked(api.fetchComments).mockResolvedValue([]);
     vi.mocked(api.addComment).mockResolvedValue(mockComment);
     vi.mocked(api.deleteComment).mockResolvedValue(undefined);
+    vi.mocked(api.fetchMembers).mockResolvedValue([
+      { username: "user", role: "owner" },
+      { username: "alice", role: "editor" },
+    ]);
   });
 
   it("renders with pre-filled fields", () => {
@@ -112,6 +118,25 @@ describe("CardDetailModal", () => {
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ due_date: "2030-12-31" }));
   });
 
+  it("allows selecting an assignee when boardId is provided", async () => {
+    const onSave = vi.fn();
+    render(
+      <CardDetailModal
+        card={baseCard}
+        boardId={10}
+        username="user"
+        onSave={onSave}
+        onClose={() => {}}
+      />
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText(/assignee/i)).toBeInTheDocument()
+    );
+    await userEvent.selectOptions(screen.getByLabelText(/assignee/i), "alice");
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ assignee: "alice" }));
+  });
+
   it("clears due date when input is cleared", async () => {
     const cardWithDate: Card = { ...baseCard, due_date: "2030-01-01" };
     const onSave = vi.fn();
@@ -154,7 +179,9 @@ describe("CardDetailModal", () => {
         />
       );
       await waitFor(() => expect(screen.getByText("Test comment")).toBeInTheDocument());
-      expect(screen.getByText("user")).toBeInTheDocument();
+      // Comment author "user" appears in the comment item
+      const commentEl = screen.getByTestId("comment-1");
+      expect(commentEl).toHaveTextContent("user");
     });
 
     it("adds a new comment", async () => {

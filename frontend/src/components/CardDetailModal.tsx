@@ -6,6 +6,8 @@ import {
   addComment as apiAddComment,
   deleteComment as apiDeleteComment,
   fetchComments,
+  fetchMembers,
+  type BoardMember,
   type Comment,
 } from "@/lib/api";
 
@@ -48,6 +50,8 @@ export const CardDetailModal = ({
   const [details, setDetails] = useState(card.details);
   const [priority, setPriority] = useState<Priority>(card.priority);
   const [dueDate, setDueDate] = useState(card.due_date ?? "");
+  const [assignee, setAssignee] = useState(card.assignee ?? "");
+  const [members, setMembers] = useState<BoardMember[]>([]);
 
   const [comments, setComments] = useState<Comment[]>([]);
   const [newComment, setNewComment] = useState("");
@@ -61,6 +65,13 @@ export const CardDetailModal = ({
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   }, [onClose]);
+
+  useEffect(() => {
+    if (!boardId) return;
+    void fetchMembers(boardId)
+      .then(setMembers)
+      .catch(() => {/* best-effort */});
+  }, [boardId]);
 
   useEffect(() => {
     if (!boardId) return;
@@ -86,6 +97,7 @@ export const CardDetailModal = ({
       details,
       priority,
       due_date: dueDate || null,
+      assignee: assignee || null,
     });
     onClose();
   };
@@ -230,6 +242,30 @@ export const CardDetailModal = ({
                 />
               </div>
             </div>
+
+            {members.length > 0 && (
+              <div>
+                <label
+                  htmlFor="card-assignee"
+                  className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--gray-text)]"
+                >
+                  Assignee
+                </label>
+                <select
+                  id="card-assignee"
+                  value={assignee}
+                  onChange={(e) => setAssignee(e.target.value)}
+                  className="mt-2 w-full rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--navy-dark)] outline-none focus:border-[var(--primary-blue)]"
+                >
+                  <option value="">Unassigned</option>
+                  {members.map((m) => (
+                    <option key={m.username} value={m.username}>
+                      {m.username}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div className="flex justify-end gap-2 pt-2">
               <button

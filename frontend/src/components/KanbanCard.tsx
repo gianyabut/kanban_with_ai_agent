@@ -92,6 +92,17 @@ export const KanbanCard = ({ card, onDelete, onEdit }: KanbanCardProps) => {
               Due {dueFmt}
             </p>
           )}
+          {card.assignee && (
+            <p className="mt-1.5 flex items-center gap-1 text-[10px] text-[var(--gray-text)]">
+              <span
+                className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--primary-blue)]/20 text-[9px] font-bold uppercase text-[var(--primary-blue)]"
+                aria-hidden="true"
+              >
+                {card.assignee[0]}
+              </span>
+              {card.assignee}
+            </p>
+          )}
         </button>
         <button
           type="button"

@@ -15,6 +15,7 @@ class Card(BaseModel):
     details: str = Field(max_length=5000)
     priority: str = "none"
     due_date: str | None = None
+    assignee: str | None = None
 
 
 class Column(BaseModel):

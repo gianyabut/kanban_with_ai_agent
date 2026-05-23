@@ -96,6 +96,27 @@ def test_cannot_access_other_users_board(client: TestClient) -> None:
     assert client.delete(f"/api/boards/{b1}").status_code == 404
 
 
+def test_card_assignee_persisted(auth_client: TestClient, board_id: int) -> None:
+    board = auth_client.get(f"/api/boards/{board_id}").json()
+    board["cards"]["card-1"]["assignee"] = "user"
+    resp = auth_client.put(f"/api/boards/{board_id}", json=board)
+    assert resp.status_code == 200
+    assert resp.json()["cards"]["card-1"]["assignee"] == "user"
+
+    reloaded = auth_client.get(f"/api/boards/{board_id}").json()
+    assert reloaded["cards"]["card-1"]["assignee"] == "user"
+
+
+def test_card_assignee_clearable(auth_client: TestClient, board_id: int) -> None:
+    board = auth_client.get(f"/api/boards/{board_id}").json()
+    board["cards"]["card-1"]["assignee"] = "user"
+    auth_client.put(f"/api/boards/{board_id}", json=board)
+
+    board["cards"]["card-1"]["assignee"] = None
+    resp = auth_client.put(f"/api/boards/{board_id}", json=board)
+    assert resp.json()["cards"]["card-1"]["assignee"] is None
+
+
 def test_save_board_move_card_between_columns() -> None:
     with connect() as conn:
         board_id = ensure_first_board(conn, "user")
