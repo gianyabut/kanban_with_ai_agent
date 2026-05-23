@@ -14,7 +14,7 @@ import { AiChatSidebar } from "@/components/AiChatSidebar";
 import { CardDetailModal } from "@/components/CardDetailModal";
 import { KanbanColumn } from "@/components/KanbanColumn";
 import { KanbanCardPreview } from "@/components/KanbanCardPreview";
-import { fetchBoard, saveBoard } from "@/lib/api";
+import { addColumn, deleteColumn, fetchBoard, saveBoard } from "@/lib/api";
 import { kanbanCollisionDetection, resolveDropTargetId } from "@/lib/dnd";
 import { createId, moveCard, type BoardData, type Card } from "@/lib/kanban";
 
@@ -23,16 +23,19 @@ const RENAME_SAVE_DELAY_MS = 400;
 type KanbanBoardProps = {
   username: string;
   boardId: number;
+  boardName: string;
   onLogout: () => void | Promise<void>;
   onBackToBoards: () => void | Promise<void>;
 };
 
-export const KanbanBoard = ({ username, boardId, onLogout, onBackToBoards }: KanbanBoardProps) => {
+export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBoards }: KanbanBoardProps) => {
   const [board, setBoard] = useState<BoardData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [editingCard, setEditingCard] = useState<Card | null>(null);
+  const [newColumnName, setNewColumnName] = useState("");
+  const [addingColumn, setAddingColumn] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const renameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveCounterRef = useRef(0);
@@ -182,6 +185,33 @@ export const KanbanBoard = ({ username, boardId, onLogout, onBackToBoards }: Kan
     void persistBoard(next, previous);
   };
 
+  const handleAddColumn = async () => {
+    const name = newColumnName.trim();
+    if (!name || addingColumn) return;
+    setAddingColumn(true);
+    setSaveError(null);
+    try {
+      const updated = await addColumn(boardId, name);
+      setBoard(updated);
+      setNewColumnName("");
+    } catch {
+      setSaveError("Could not add column. Try again.");
+    } finally {
+      setAddingColumn(false);
+    }
+  };
+
+  const handleDeleteColumn = async (columnId: string) => {
+    if (!board) return;
+    setSaveError(null);
+    try {
+      const updated = await deleteColumn(boardId, columnId);
+      setBoard(updated);
+    } catch {
+      setSaveError("Could not delete column. Try again.");
+    }
+  };
+
   const handleDeleteCard = (columnId: string, cardId: string) => {
     if (!board) return;
     const previous = board;
@@ -270,7 +300,7 @@ export const KanbanBoard = ({ username, boardId, onLogout, onBackToBoards }: Kan
                   Kanban Board
                 </p>
                 <h1 className="mt-0.5 font-display text-xl font-semibold text-[var(--navy-dark)]">
-                  Kanban Studio
+                  {boardName}
                 </h1>
               </div>
             </div>
@@ -311,21 +341,47 @@ export const KanbanBoard = ({ username, boardId, onLogout, onBackToBoards }: Kan
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
           >
-            <section className="grid gap-4 lg:grid-cols-5">
+            <div className="flex gap-4 overflow-x-auto pb-2">
               {board.columns.map((column) => (
-                <KanbanColumn
-                  key={column.id}
-                  column={column}
-                  cards={column.cardIds
-                    .map((cardId) => board.cards[cardId])
-                    .filter((card): card is Card => card !== undefined)}
-                  onRename={handleRenameColumn}
-                  onAddCard={handleAddCard}
-                  onDeleteCard={handleDeleteCard}
-                  onEditCard={handleEditCard}
-                />
+                <div key={column.id} className="w-64 shrink-0">
+                  <KanbanColumn
+                    column={column}
+                    cards={column.cardIds
+                      .map((cardId) => board.cards[cardId])
+                      .filter((card): card is Card => card !== undefined)}
+                    onRename={handleRenameColumn}
+                    onAddCard={handleAddCard}
+                    onDeleteCard={handleDeleteCard}
+                    onEditCard={handleEditCard}
+                    onDeleteColumn={handleDeleteColumn}
+                  />
+                </div>
               ))}
-            </section>
+              <div className="w-56 shrink-0">
+                <div className="flex flex-col gap-2 rounded-2xl border border-dashed border-[var(--stroke)] p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--gray-text)]">
+                    New Column
+                  </p>
+                  <input
+                    value={newColumnName}
+                    onChange={(e) => setNewColumnName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") void handleAddColumn(); }}
+                    placeholder="Column name"
+                    className="rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--navy-dark)] outline-none focus:border-[var(--primary-blue)]"
+                    aria-label="New column name"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleAddColumn()}
+                    disabled={addingColumn || !newColumnName.trim()}
+                    className="rounded-full bg-[var(--secondary-purple)] px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-white transition hover:brightness-110 disabled:opacity-60"
+                    data-testid="add-column-btn"
+                  >
+                    {addingColumn ? "Adding…" : "Add Column"}
+                  </button>
+                </div>
+              </div>
+            </div>
             <DragOverlay>
               {activeCard ? (
                 <div className="w-[240px]">

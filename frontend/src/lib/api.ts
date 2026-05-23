@@ -146,6 +146,20 @@ export const deleteColumn = async (boardId: number, columnId: string): Promise<B
   return (await response.json()) as BoardData;
 };
 
+export const renameColumn = async (
+  boardId: number,
+  columnId: string,
+  title: string
+): Promise<BoardData> => {
+  const response = await apiFetch(`/api/boards/${boardId}/columns/${columnId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ title }),
+  });
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (!response.ok) throw new Error("Failed to rename column");
+  return (await response.json()) as BoardData;
+};
+
 export type UserProfile = {
   username: string;
   is_admin: boolean;

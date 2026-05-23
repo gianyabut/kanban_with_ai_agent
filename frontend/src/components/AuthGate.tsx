@@ -140,10 +140,13 @@ export const AuthGate = () => {
     );
   }
 
+  const currentBoard = auth.boards.find((b) => b.id === auth.boardId);
+
   return (
     <KanbanBoard
       username={auth.user.username}
       boardId={auth.boardId}
+      boardName={currentBoard?.name ?? "Board"}
       onLogout={handleLogout}
       onBackToBoards={() => void handleBackToBoards()}
     />

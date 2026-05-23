@@ -6,15 +6,18 @@ import { initialData } from "@/lib/kanban";
 vi.mock("@/lib/api", () => ({
   fetchBoard: vi.fn(),
   saveBoard: vi.fn(),
+  addColumn: vi.fn(),
+  deleteColumn: vi.fn(),
 }));
 
-import { fetchBoard, saveBoard } from "@/lib/api";
+import { fetchBoard, saveBoard, addColumn, deleteColumn } from "@/lib/api";
 
-const getFirstColumn = () => screen.getAllByTestId(/column-/i)[0];
+const getFirstColumn = () => screen.getAllByTestId(/^column-/)[0];
 
 const defaultProps = {
   username: "user",
   boardId: 1,
+  boardName: "My Board",
   onLogout: vi.fn(),
   onBackToBoards: vi.fn(),
 };
@@ -33,7 +36,7 @@ describe("KanbanBoard", () => {
   it("renders five columns after loading", async () => {
     render(<KanbanBoard {...defaultProps} />);
     await waitFor(() => {
-      expect(screen.getAllByTestId(/column-/i)).toHaveLength(5);
+      expect(screen.getAllByTestId(/^column-/)).toHaveLength(5);
     });
     expect(fetchBoard).toHaveBeenCalledWith(1);
     expect(screen.getByTestId("ai-chat-sidebar")).toBeInTheDocument();
@@ -41,7 +44,7 @@ describe("KanbanBoard", () => {
 
   it("renames a column and saves", async () => {
     render(<KanbanBoard {...defaultProps} />);
-    await waitFor(() => expect(screen.getAllByTestId(/column-/i)).toHaveLength(5));
+    await waitFor(() => expect(screen.getAllByTestId(/^column-/)).toHaveLength(5));
 
     const column = getFirstColumn();
     const input = within(column).getByLabelText("Column title");
@@ -51,9 +54,59 @@ describe("KanbanBoard", () => {
     await waitFor(() => expect(saveBoard).toHaveBeenCalled());
   });
 
+  it("shows board name in header", async () => {
+    render(<KanbanBoard {...defaultProps} />);
+    await waitFor(() => expect(screen.getAllByTestId(/^column-/)).toHaveLength(5));
+    expect(screen.getByRole("heading", { name: "My Board" })).toBeInTheDocument();
+  });
+
+  it("adds a column via the Add Column panel", async () => {
+    const newBoard = {
+      ...initialData,
+      columns: [...initialData.columns, { id: "col-new", title: "Extra", cardIds: [] }],
+    };
+    vi.mocked(addColumn).mockResolvedValue(newBoard);
+    render(<KanbanBoard {...defaultProps} />);
+    await waitFor(() => expect(screen.getAllByTestId(/^column-/)).toHaveLength(5));
+
+    await userEvent.type(screen.getByLabelText("New column name"), "Extra");
+    await userEvent.click(screen.getByTestId("add-column-btn"));
+
+    await waitFor(() => expect(addColumn).toHaveBeenCalledWith(1, "Extra"));
+    expect(screen.getAllByTestId(/^column-/)).toHaveLength(6);
+  });
+
+  it("deletes a column", async () => {
+    const newBoard = {
+      ...initialData,
+      columns: initialData.columns.slice(1),
+    };
+    vi.mocked(deleteColumn).mockResolvedValue(newBoard);
+    render(<KanbanBoard {...defaultProps} />);
+    await waitFor(() => expect(screen.getAllByTestId(/^column-/)).toHaveLength(5));
+
+    const firstColumn = getFirstColumn();
+    await userEvent.click(within(firstColumn).getByRole("button", { name: /delete column/i }));
+
+    await waitFor(() => expect(deleteColumn).toHaveBeenCalledWith(1, "col-backlog"));
+    expect(screen.getAllByTestId(/^column-/)).toHaveLength(4);
+  });
+
+  it("opens and saves card edit modal", async () => {
+    render(<KanbanBoard {...defaultProps} />);
+    await waitFor(() => expect(screen.getAllByTestId(/^column-/)).toHaveLength(5));
+
+    const firstCard = screen.getAllByRole("button", { name: /edit /i })[0];
+    await userEvent.click(firstCard);
+    expect(screen.getByRole("dialog", { name: /edit card/i })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
+    expect(screen.queryByRole("dialog", { name: /edit card/i })).not.toBeInTheDocument();
+  });
+
   it("adds and removes a card", async () => {
     render(<KanbanBoard {...defaultProps} />);
-    await waitFor(() => expect(screen.getAllByTestId(/column-/i)).toHaveLength(5));
+    await waitFor(() => expect(screen.getAllByTestId(/^column-/)).toHaveLength(5));
 
     const column = getFirstColumn();
     await userEvent.click(

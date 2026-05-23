@@ -1,14 +1,19 @@
 import { initialData } from "@/lib/kanban";
 import {
+  addColumn,
+  changePassword,
   createBoard,
   deleteBoard,
+  deleteColumn,
   fetchBoard,
   fetchBoards,
   fetchMe,
+  fetchProfile,
   login,
   logout,
   register,
   renameBoard,
+  renameColumn,
   saveBoard,
   sendChat,
 } from "@/lib/api";
@@ -208,6 +213,98 @@ describe("api", () => {
       json: async () => ({ detail: 42 }),
     } as Response);
     await expect(sendChat(1, "x", [])).rejects.toThrow("Chat request failed");
+  });
+
+  it("addColumn posts title and returns board", async () => {
+    vi.mocked(fetch).mockResolvedValue({
+      status: 201,
+      ok: true,
+      json: async () => initialData,
+    } as Response);
+    await expect(addColumn(1, "New Column")).resolves.toEqual(initialData);
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/boards/1/columns",
+      expect.objectContaining({ method: "POST" })
+    );
+  });
+
+  it("addColumn throws on 401", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 401, ok: false } as Response);
+    await expect(addColumn(1, "New")).rejects.toThrow("Not authenticated");
+  });
+
+  it("deleteColumn sends DELETE and returns board", async () => {
+    vi.mocked(fetch).mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: async () => initialData,
+    } as Response);
+    await expect(deleteColumn(1, "col-done")).resolves.toEqual(initialData);
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/boards/1/columns/col-done",
+      expect.objectContaining({ method: "DELETE" })
+    );
+  });
+
+  it("deleteColumn throws on 401", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 401, ok: false } as Response);
+    await expect(deleteColumn(1, "col-done")).rejects.toThrow("Not authenticated");
+  });
+
+  it("renameColumn sends PATCH and returns board", async () => {
+    vi.mocked(fetch).mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: async () => initialData,
+    } as Response);
+    await expect(renameColumn(1, "col-backlog", "To Do")).resolves.toEqual(initialData);
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/boards/1/columns/col-backlog",
+      expect.objectContaining({ method: "PATCH" })
+    );
+  });
+
+  it("renameColumn throws on 401", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 401, ok: false } as Response);
+    await expect(renameColumn(1, "col-backlog", "To Do")).rejects.toThrow("Not authenticated");
+  });
+
+  it("renameColumn throws on other error", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 500, ok: false } as Response);
+    await expect(renameColumn(1, "col-backlog", "To Do")).rejects.toThrow("Failed to rename column");
+  });
+
+  it("fetchProfile returns profile", async () => {
+    vi.mocked(fetch).mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: async () => ({ username: "user", is_admin: false }),
+    } as Response);
+    await expect(fetchProfile()).resolves.toEqual({ username: "user", is_admin: false });
+  });
+
+  it("fetchProfile throws on error", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 500, ok: false } as Response);
+    await expect(fetchProfile()).rejects.toThrow("Failed to load profile");
+  });
+
+  it("changePassword sends POST", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 204, ok: true } as Response);
+    await expect(changePassword("old", "newpass1")).resolves.toBeUndefined();
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/users/me/password",
+      expect.objectContaining({ method: "POST" })
+    );
+  });
+
+  it("changePassword throws on 401", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 401, ok: false } as Response);
+    await expect(changePassword("wrong", "newpass1")).rejects.toThrow("Current password is incorrect");
+  });
+
+  it("changePassword throws on other error", async () => {
+    vi.mocked(fetch).mockResolvedValue({ status: 500, ok: false } as Response);
+    await expect(changePassword("old", "newpass1")).rejects.toThrow("Failed to change password");
   });
 
   it("saveBoard sends PUT with board json", async () => {

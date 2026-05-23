@@ -23,6 +23,7 @@ describe("KanbanColumn", () => {
         onAddCard={() => {}}
         onDeleteCard={() => {}}
         onEditCard={() => {}}
+        onDeleteColumn={() => {}}
       />
     );
     expect(screen.getByText(/drop a card here/i)).toBeInTheDocument();

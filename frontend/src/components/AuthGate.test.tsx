@@ -9,16 +9,18 @@ vi.mock("@/components/KanbanBoard", () => ({
   KanbanBoard: ({
     username,
     boardId,
+    boardName,
     onLogout,
     onBackToBoards,
   }: {
     username: string;
     boardId: number;
+    boardName: string;
     onLogout: () => void;
     onBackToBoards: () => void;
   }) => (
     <div data-testid="kanban-board">
-      <span>Board {boardId} for {username}</span>
+      <span>Board {boardId} ({boardName}) for {username}</span>
       <button onClick={onLogout}>board-logout</button>
       <button onClick={onBackToBoards}>back-to-boards</button>
     </div>
@@ -134,7 +136,7 @@ describe("AuthGate", () => {
     render(<AuthGate />);
     await waitFor(() => screen.getByTestId("board-list"));
     await userEvent.click(screen.getByRole("button", { name: "select-board" }));
-    expect(screen.getByTestId("kanban-board")).toHaveTextContent("Board 1 for user");
+    expect(screen.getByTestId("kanban-board")).toHaveTextContent("Board 1");
   });
 
   it("logs out from board list", async () => {
