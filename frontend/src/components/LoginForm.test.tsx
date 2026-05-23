@@ -30,4 +30,11 @@ describe("LoginForm", () => {
     await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
     expect(screen.getByRole("alert")).toHaveTextContent(/invalid credentials/i);
   });
+
+  it("shows create account link when onShowRegister is provided", async () => {
+    const onShowRegister = vi.fn();
+    render(<LoginForm onLogin={vi.fn()} onShowRegister={onShowRegister} />);
+    await userEvent.click(screen.getByRole("button", { name: /create an account/i }));
+    expect(onShowRegister).toHaveBeenCalled();
+  });
 });

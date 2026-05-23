@@ -1,18 +1,43 @@
 from pydantic import BaseModel, Field
 
+REQUIRED_COLUMN_COUNT = 5
+MAX_CARDS = 500
+MAX_BOARD_NAME_LEN = 200
+MAX_BOARDS_PER_USER = 20
+
 
 class Card(BaseModel):
-    id: str
-    title: str
-    details: str
+    id: str = Field(max_length=100)
+    title: str = Field(max_length=500)
+    details: str = Field(max_length=5000)
 
 
 class Column(BaseModel):
-    id: str
-    title: str
+    id: str = Field(max_length=100)
+    title: str = Field(max_length=200)
     cardIds: list[str] = Field(default_factory=list)
 
 
 class BoardData(BaseModel):
     columns: list[Column]
     cards: dict[str, Card]
+
+
+class BoardMeta(BaseModel):
+    id: int
+    name: str
+    created_at: str
+    card_count: int = 0
+
+
+class CreateBoardRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=MAX_BOARD_NAME_LEN)
+
+
+class RenameBoardRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=MAX_BOARD_NAME_LEN)
+
+
+class RegisterRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=100, pattern=r"^[a-zA-Z0-9_\-\.]+$")
+    password: str = Field(min_length=8, max_length=200)

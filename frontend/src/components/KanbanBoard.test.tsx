@@ -14,12 +14,14 @@ const getFirstColumn = () => screen.getAllByTestId(/column-/i)[0];
 
 const defaultProps = {
   username: "user",
+  boardId: 1,
   onLogout: vi.fn(),
+  onBackToBoards: vi.fn(),
 };
 
 const mockBoardLoaded = () => {
   vi.mocked(fetchBoard).mockResolvedValue(initialData);
-  vi.mocked(saveBoard).mockImplementation(async (board) => board);
+  vi.mocked(saveBoard).mockImplementation(async (_id, board) => board);
 };
 
 describe("KanbanBoard", () => {
@@ -33,7 +35,7 @@ describe("KanbanBoard", () => {
     await waitFor(() => {
       expect(screen.getAllByTestId(/column-/i)).toHaveLength(5);
     });
-    expect(fetchBoard).toHaveBeenCalled();
+    expect(fetchBoard).toHaveBeenCalledWith(1);
     expect(screen.getByTestId("ai-chat-sidebar")).toBeInTheDocument();
   });
 

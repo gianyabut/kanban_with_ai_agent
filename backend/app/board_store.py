@@ -1,9 +1,18 @@
+import logging
 import sqlite3
 
 from fastapi import HTTPException
 
-from app.schemas import BoardData
+from app.schemas import (
+    MAX_BOARDS_PER_USER,
+    MAX_CARDS,
+    REQUIRED_COLUMN_COUNT,
+    BoardData,
+    BoardMeta,
+)
 from app.seed_data import SEED_CARDS, SEED_COLUMN_CARD_IDS, SEED_COLUMNS
+
+logger = logging.getLogger(__name__)
 
 
 def get_user_id(conn: sqlite3.Connection, username: str) -> int:
@@ -15,83 +24,137 @@ def get_user_id(conn: sqlite3.Connection, username: str) -> int:
     return int(row["id"])
 
 
-def get_board_id(conn: sqlite3.Connection, user_id: int) -> int | None:
+def _require_board_owner(conn: sqlite3.Connection, board_id: int, username: str) -> None:
+    """Raise 404 if the board doesn't exist or doesn't belong to username."""
+    user_id = get_user_id(conn, username)
     row = conn.execute(
-        "SELECT id FROM boards WHERE user_id = ?", (user_id,)
+        "SELECT id FROM boards WHERE id = ? AND user_id = ?", (board_id, user_id)
     ).fetchone()
-    return int(row["id"]) if row else None
+    if row is None:
+        raise HTTPException(status_code=404, detail="Board not found")
 
 
-def _insert_seed_board(conn: sqlite3.Connection, user_id: int) -> int:
-    cursor = conn.execute(
-        "INSERT INTO boards (user_id) VALUES (?)",
+def list_boards(conn: sqlite3.Connection, username: str) -> list[BoardMeta]:
+    user_id = get_user_id(conn, username)
+    rows = conn.execute(
+        "SELECT id, name, created_at FROM boards WHERE user_id = ? ORDER BY id",
         (user_id,),
+    ).fetchall()
+    result: list[BoardMeta] = []
+    for row in rows:
+        count = conn.execute(
+            "SELECT COUNT(*) FROM cards WHERE board_id = ?", (row["id"],)
+        ).fetchone()[0]
+        result.append(BoardMeta(
+            id=row["id"],
+            name=row["name"],
+            created_at=row["created_at"],
+            card_count=count,
+        ))
+    return result
+
+
+def create_board(conn: sqlite3.Connection, username: str, name: str) -> BoardMeta:
+    user_id = get_user_id(conn, username)
+    count = conn.execute(
+        "SELECT COUNT(*) FROM boards WHERE user_id = ?", (user_id,)
+    ).fetchone()[0]
+    if count >= MAX_BOARDS_PER_USER:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Maximum {MAX_BOARDS_PER_USER} boards per user",
+        )
+    cursor = conn.execute(
+        "INSERT INTO boards (user_id, name) VALUES (?, ?)", (user_id, name)
     )
     board_id = int(cursor.lastrowid)
+    _seed_columns_and_cards(conn, board_id)
+    conn.commit()
+    row = conn.execute(
+        "SELECT id, name, created_at FROM boards WHERE id = ?", (board_id,)
+    ).fetchone()
+    card_count = conn.execute(
+        "SELECT COUNT(*) FROM cards WHERE board_id = ?", (board_id,)
+    ).fetchone()[0]
+    return BoardMeta(
+        id=row["id"],
+        name=row["name"],
+        created_at=row["created_at"],
+        card_count=card_count,
+    )
 
-    for column in SEED_COLUMNS:
-        conn.execute(
-            """
-            INSERT INTO columns (id, board_id, title, position)
-            VALUES (?, ?, ?, ?)
-            """,
-            (column["id"], board_id, column["title"], column["position"]),
-        )
 
-    for column_id, card_ids in SEED_COLUMN_CARD_IDS.items():
-        for position, card_id in enumerate(card_ids):
-            card = SEED_CARDS[card_id]
-            conn.execute(
-                """
-                INSERT INTO cards (id, board_id, column_id, title, details, position)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    card_id,
-                    board_id,
-                    column_id,
-                    card["title"],
-                    card["details"],
-                    position,
-                ),
-            )
+def delete_board(conn: sqlite3.Connection, username: str, board_id: int) -> None:
+    _require_board_owner(conn, board_id, username)
+    conn.execute("DELETE FROM boards WHERE id = ?", (board_id,))
+    conn.commit()
 
+
+def rename_board(
+    conn: sqlite3.Connection, username: str, board_id: int, name: str
+) -> BoardMeta:
+    _require_board_owner(conn, board_id, username)
+    conn.execute("UPDATE boards SET name = ? WHERE id = ?", (name, board_id))
+    conn.commit()
+    row = conn.execute(
+        "SELECT id, name, created_at FROM boards WHERE id = ?", (board_id,)
+    ).fetchone()
+    card_count = conn.execute(
+        "SELECT COUNT(*) FROM cards WHERE board_id = ?", (board_id,)
+    ).fetchone()[0]
+    return BoardMeta(
+        id=row["id"],
+        name=row["name"],
+        created_at=row["created_at"],
+        card_count=card_count,
+    )
+
+
+def ensure_first_board(conn: sqlite3.Connection, username: str) -> int:
+    """Return the user's first board id, creating a seeded board if none exist."""
+    user_id = get_user_id(conn, username)
+    row = conn.execute(
+        "SELECT id FROM boards WHERE user_id = ? ORDER BY id LIMIT 1", (user_id,)
+    ).fetchone()
+    if row:
+        return int(row["id"])
+    cursor = conn.execute(
+        "INSERT INTO boards (user_id, name) VALUES (?, 'My Board')", (user_id,)
+    )
+    board_id = int(cursor.lastrowid)
+    _seed_columns_and_cards(conn, board_id)
     conn.commit()
     return board_id
 
 
-def ensure_board(conn: sqlite3.Connection, username: str) -> int:
-    user_id = get_user_id(conn, username)
-    board_id = get_board_id(conn, user_id)
-    if board_id is not None:
-        return board_id
-    return _insert_seed_board(conn, user_id)
+def _seed_columns_and_cards(conn: sqlite3.Connection, board_id: int) -> None:
+    for column in SEED_COLUMNS:
+        conn.execute(
+            "INSERT OR IGNORE INTO columns (id, board_id, title, position) VALUES (?, ?, ?, ?)",
+            (column["id"], board_id, column["title"], column["position"]),
+        )
+    for column_id, card_ids in SEED_COLUMN_CARD_IDS.items():
+        for position, card_id in enumerate(card_ids):
+            card = SEED_CARDS[card_id]
+            conn.execute(
+                "INSERT OR IGNORE INTO cards (id, board_id, column_id, title, details, position)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (card_id, board_id, column_id, card["title"], card["details"], position),
+            )
 
 
-def load_board(conn: sqlite3.Connection, username: str) -> BoardData:
-    board_id = ensure_board(conn, username)
-
+def load_board(conn: sqlite3.Connection, board_id: int) -> BoardData:
     column_rows = conn.execute(
-        """
-        SELECT id, title, position FROM columns
-        WHERE board_id = ?
-        ORDER BY position
-        """,
+        "SELECT id, title, position FROM columns WHERE board_id = ? ORDER BY position",
         (board_id,),
     ).fetchall()
-
     card_rows = conn.execute(
-        """
-        SELECT id, column_id, title, details, position FROM cards
-        WHERE board_id = ?
-        ORDER BY column_id, position
-        """,
+        "SELECT id, column_id, title, details, position FROM cards"
+        " WHERE board_id = ? ORDER BY column_id, position",
         (board_id,),
     ).fetchall()
 
-    cards_by_column: dict[str, list[str]] = {
-        row["id"]: [] for row in column_rows
-    }
+    cards_by_column: dict[str, list[str]] = {row["id"]: [] for row in column_rows}
     cards_map: dict[str, dict[str, str]] = {}
 
     for row in card_rows:
@@ -104,20 +167,19 @@ def load_board(conn: sqlite3.Connection, username: str) -> BoardData:
         }
 
     columns = [
-        {
-            "id": row["id"],
-            "title": row["title"],
-            "cardIds": cards_by_column[row["id"]],
-        }
+        {"id": row["id"], "title": row["title"], "cardIds": cards_by_column[row["id"]]}
         for row in column_rows
     ]
-
     return BoardData(columns=columns, cards=cards_map)
 
 
 def validate_board_payload(data: BoardData) -> None:
-    if len(data.columns) != 5:
-        raise ValueError("Board must have five columns")
+    """Validate board structure. Raises ValueError with a user-safe message on failure."""
+    if len(data.columns) != REQUIRED_COLUMN_COUNT:
+        raise ValueError(f"Board must have {REQUIRED_COLUMN_COUNT} columns")
+
+    if len(data.cards) > MAX_CARDS:
+        raise ValueError(f"Board cannot have more than {MAX_CARDS} cards")
 
     seen_column_ids: set[str] = set()
     for column in data.columns:
@@ -142,36 +204,38 @@ def _validate_board_payload(data: BoardData) -> None:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-def save_board(conn: sqlite3.Connection, username: str, data: BoardData) -> BoardData:
+def save_board(
+    conn: sqlite3.Connection, username: str, board_id: int, data: BoardData
+) -> BoardData:
     _validate_board_payload(data)
-    board_id = ensure_board(conn, username)
+    _require_board_owner(conn, board_id, username)
 
-    conn.execute("DELETE FROM cards WHERE board_id = ?", (board_id,))
+    try:
+        conn.execute("BEGIN")
+        conn.execute("DELETE FROM cards WHERE board_id = ?", (board_id,))
 
-    for column in data.columns:
-        conn.execute(
-            """
-            UPDATE columns SET title = ?
-            WHERE id = ? AND board_id = ?
-            """,
-            (column.title, column.id, board_id),
-        )
-        for position, card_id in enumerate(column.cardIds):
-            card = data.cards[card_id]
+        for column in data.columns:
             conn.execute(
-                """
-                INSERT INTO cards (id, board_id, column_id, title, details, position)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    card.id,
-                    board_id,
-                    column.id,
-                    card.title,
-                    card.details,
-                    position,
-                ),
+                "UPDATE columns SET title = ? WHERE id = ? AND board_id = ?",
+                (column.title, column.id, board_id),
             )
+            for position, card_id in enumerate(column.cardIds):
+                card = data.cards[card_id]
+                conn.execute(
+                    """
+                    INSERT INTO cards (id, board_id, column_id, title, details, position)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (card.id, board_id, column.id, card.title, card.details, position),
+                )
 
-    conn.commit()
-    return load_board(conn, username)
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception:
+        conn.rollback()
+        logger.exception("Failed to save board %d for user %s", board_id, username)
+        raise HTTPException(status_code=500, detail="Failed to save board")
+
+    return load_board(conn, board_id)

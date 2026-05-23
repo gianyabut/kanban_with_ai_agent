@@ -4,60 +4,11 @@ export type User = {
   username: string;
 };
 
-const apiFetch = (path: string, init?: RequestInit) =>
-  fetch(path, {
-    ...init,
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...init?.headers,
-    },
-  });
-
-export const fetchMe = async (): Promise<User | null> => {
-  const response = await apiFetch("/api/auth/me");
-  if (response.status === 401) {
-    return null;
-  }
-  if (!response.ok) {
-    throw new Error("Failed to check session");
-  }
-  return response.json() as Promise<User>;
-};
-
-export const login = async (
-  username: string,
-  password: string
-): Promise<User> => {
-  const response = await apiFetch("/api/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ username, password }),
-  });
-  if (response.status === 401) {
-    throw new Error("Invalid credentials");
-  }
-  if (!response.ok) {
-    throw new Error("Login failed");
-  }
-  return response.json() as Promise<User>;
-};
-
-export const logout = async (): Promise<void> => {
-  const response = await apiFetch("/api/auth/logout", { method: "POST" });
-  if (!response.ok) {
-    throw new Error("Logout failed");
-  }
-};
-
-export const fetchBoard = async (): Promise<BoardData> => {
-  const response = await apiFetch("/api/board");
-  if (response.status === 401) {
-    throw new Error("Not authenticated");
-  }
-  if (!response.ok) {
-    throw new Error("Failed to load board");
-  }
-  return response.json() as Promise<BoardData>;
+export type BoardMeta = {
+  id: number;
+  name: string;
+  created_at: string;
+  card_count: number;
 };
 
 export type ChatMessage = {
@@ -70,42 +21,138 @@ export type ChatResponse = {
   board: BoardData | null;
 };
 
+const apiFetch = (path: string, init?: RequestInit) =>
+  fetch(path, {
+    ...init,
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...init?.headers,
+    },
+  });
+
+export const fetchMe = async (): Promise<User | null> => {
+  const response = await apiFetch("/api/auth/me");
+  if (response.status === 401) return null;
+  if (!response.ok) throw new Error("Failed to check session");
+  return (await response.json()) as User;
+};
+
+export const login = async (username: string, password: string): Promise<User> => {
+  const response = await apiFetch("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+  if (response.status === 401) throw new Error("Invalid credentials");
+  if (!response.ok) throw new Error("Login failed");
+  return (await response.json()) as User;
+};
+
+export const register = async (username: string, password: string): Promise<User> => {
+  const response = await apiFetch("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+  if (response.status === 409) throw new Error("Username already taken");
+  if (response.status === 422) {
+    let detail = "Invalid username or password";
+    try {
+      const body = (await response.json()) as { detail?: unknown };
+      if (Array.isArray(body.detail)) {
+        detail = (body.detail as Array<{ msg: string }>)
+          .map((e) => e.msg)
+          .join(", ");
+      }
+    } catch {
+      // keep default
+    }
+    throw new Error(detail);
+  }
+  if (!response.ok) throw new Error("Registration failed");
+  return (await response.json()) as User;
+};
+
+export const logout = async (): Promise<void> => {
+  const response = await apiFetch("/api/auth/logout", { method: "POST" });
+  if (!response.ok) throw new Error("Logout failed");
+};
+
+export const fetchBoards = async (): Promise<BoardMeta[]> => {
+  const response = await apiFetch("/api/boards");
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (!response.ok) throw new Error("Failed to load boards");
+  return (await response.json()) as BoardMeta[];
+};
+
+export const createBoard = async (name: string): Promise<BoardMeta> => {
+  const response = await apiFetch("/api/boards", {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (!response.ok) throw new Error("Failed to create board");
+  return (await response.json()) as BoardMeta;
+};
+
+export const deleteBoard = async (boardId: number): Promise<void> => {
+  const response = await apiFetch(`/api/boards/${boardId}`, { method: "DELETE" });
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (!response.ok) throw new Error("Failed to delete board");
+};
+
+export const renameBoard = async (boardId: number, name: string): Promise<BoardMeta> => {
+  const response = await apiFetch(`/api/boards/${boardId}/name`, {
+    method: "PATCH",
+    body: JSON.stringify({ name }),
+  });
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (!response.ok) throw new Error("Failed to rename board");
+  return (await response.json()) as BoardMeta;
+};
+
+export const fetchBoard = async (boardId: number): Promise<BoardData> => {
+  const response = await apiFetch(`/api/boards/${boardId}`);
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (!response.ok) throw new Error("Failed to load board");
+  return (await response.json()) as BoardData;
+};
+
+export const saveBoard = async (boardId: number, board: BoardData): Promise<BoardData> => {
+  const response = await apiFetch(`/api/boards/${boardId}`, {
+    method: "PUT",
+    body: JSON.stringify(board),
+  });
+  if (response.status === 401) throw new Error("Not authenticated");
+  if (!response.ok) throw new Error("Failed to save board");
+  return (await response.json()) as BoardData;
+};
+
 export const sendChat = async (
+  boardId: number,
   message: string,
   history: ChatMessage[]
 ): Promise<ChatResponse> => {
   const response = await apiFetch("/api/ai/chat", {
     method: "POST",
-    body: JSON.stringify({ message, history }),
+    body: JSON.stringify({ board_id: boardId, message, history }),
   });
-  if (response.status === 401) {
-    throw new Error("Not authenticated");
-  }
+  if (response.status === 401) throw new Error("Not authenticated");
   if (!response.ok) {
     let detail = "Chat request failed";
     try {
-      const body = (await response.json()) as { detail?: string };
-      if (body.detail) {
-        detail = body.detail;
+      const body: unknown = await response.json();
+      if (
+        typeof body === "object" &&
+        body !== null &&
+        "detail" in body &&
+        typeof (body as Record<string, unknown>).detail === "string"
+      ) {
+        detail = (body as { detail: string }).detail;
       }
     } catch {
-      // ignore parse errors
+      // keep default
     }
     throw new Error(detail);
   }
-  return response.json() as Promise<ChatResponse>;
-};
-
-export const saveBoard = async (board: BoardData): Promise<BoardData> => {
-  const response = await apiFetch("/api/board", {
-    method: "PUT",
-    body: JSON.stringify(board),
-  });
-  if (response.status === 401) {
-    throw new Error("Not authenticated");
-  }
-  if (!response.ok) {
-    throw new Error("Failed to save board");
-  }
-  return response.json() as Promise<BoardData>;
+  return (await response.json()) as ChatResponse;
 };

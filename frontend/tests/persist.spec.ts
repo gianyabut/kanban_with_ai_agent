@@ -31,8 +31,11 @@ test.describe("Board persistence", () => {
   test("persists renamed column after reload", async ({ page }) => {
     const renamed = `Column ${Date.now()}`;
     const column = page.locator('[data-testid^="column-"]').first();
+    const savePromise = page.waitForResponse(
+      (res) => res.url().includes("/api/board") && res.request().method() === "PUT"
+    );
     await column.getByLabel("Column title").fill(renamed);
-    await page.waitForTimeout(600);
+    await savePromise;
 
     await page.reload();
     await expect(

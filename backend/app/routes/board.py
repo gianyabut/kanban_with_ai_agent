@@ -1,13 +1,29 @@
+import logging
 import sqlite3
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.auth import CurrentUser
-from app.board_store import load_board, save_board
+from app.board_store import (
+    create_board,
+    delete_board,
+    ensure_first_board,
+    list_boards,
+    load_board,
+    rename_board,
+    save_board,
+)
 from app.db import connect
-from app.schemas import BoardData
+from app.schemas import (
+    BoardData,
+    BoardMeta,
+    CreateBoardRequest,
+    RenameBoardRequest,
+)
 
-router = APIRouter(prefix="/board", tags=["board"])
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/boards", tags=["boards"])
 
 
 def get_db():
@@ -15,15 +31,68 @@ def get_db():
         yield conn
 
 
-@router.get("", response_model=BoardData)
-def get_board(user: CurrentUser, conn: sqlite3.Connection = Depends(get_db)) -> BoardData:
-    return load_board(conn, user)
+@router.get("", response_model=list[BoardMeta])
+def get_boards(
+    user: CurrentUser,
+    conn: sqlite3.Connection = Depends(get_db),
+) -> list[BoardMeta]:
+    boards = list_boards(conn, user)
+    if not boards:
+        # Auto-create the first board for a new user.
+        ensure_first_board(conn, user)
+        boards = list_boards(conn, user)
+    return boards
 
 
-@router.put("", response_model=BoardData)
+@router.post("", response_model=BoardMeta, status_code=201)
+def post_board(
+    payload: CreateBoardRequest,
+    user: CurrentUser,
+    conn: sqlite3.Connection = Depends(get_db),
+) -> BoardMeta:
+    return create_board(conn, user, payload.name)
+
+
+@router.get("/{board_id}", response_model=BoardData)
+def get_board(
+    board_id: int,
+    user: CurrentUser,
+    conn: sqlite3.Connection = Depends(get_db),
+) -> BoardData:
+    # Verify ownership then return data.
+    boards = list_boards(conn, user)
+    if not any(b.id == board_id for b in boards):
+        raise HTTPException(status_code=404, detail="Board not found")
+    return load_board(conn, board_id)
+
+
+@router.put("/{board_id}", response_model=BoardData)
 def put_board(
+    board_id: int,
     payload: BoardData,
     user: CurrentUser,
     conn: sqlite3.Connection = Depends(get_db),
 ) -> BoardData:
-    return save_board(conn, user, payload)
+    board = save_board(conn, user, board_id, payload)
+    logger.info("Board %d saved for user %s (%d cards)", board_id, user, len(payload.cards))
+    return board
+
+
+@router.delete("/{board_id}", status_code=204)
+def del_board(
+    board_id: int,
+    user: CurrentUser,
+    conn: sqlite3.Connection = Depends(get_db),
+) -> None:
+    delete_board(conn, user, board_id)
+    logger.info("Board %d deleted by user %s", board_id, user)
+
+
+@router.patch("/{board_id}/name", response_model=BoardMeta)
+def patch_board_name(
+    board_id: int,
+    payload: RenameBoardRequest,
+    user: CurrentUser,
+    conn: sqlite3.Connection = Depends(get_db),
+) -> BoardMeta:
+    return rename_board(conn, user, board_id, payload.name)

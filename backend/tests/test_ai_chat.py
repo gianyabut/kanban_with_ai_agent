@@ -13,7 +13,7 @@ from app.ai_chat import (
     run_chat,
     validate_ai_board,
 )
-from app.board_store import load_board, save_board
+from app.board_store import ensure_first_board, load_board, save_board
 from app.db import connect
 from app.schemas import BoardData
 
@@ -121,7 +121,7 @@ def test_run_chat_applies_board_update(sample_board: BoardData, monkeypatch) -> 
     assert "card-1" in done.cardIds
 
 
-def test_ai_chat_updates_db(auth_client: TestClient, monkeypatch) -> None:
+def test_ai_chat_updates_db(auth_client: TestClient, board_id: int, monkeypatch) -> None:
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-test")
 
     from app.routes import ai as ai_routes
@@ -135,12 +135,12 @@ def test_ai_chat_updates_db(auth_client: TestClient, monkeypatch) -> None:
 
     monkeypatch.setattr(ai_routes, "run_chat", fake_run_chat)
 
-    before = auth_client.get("/api/board").json()
+    before = auth_client.get(f"/api/boards/{board_id}").json()
     assert "card-1" in before["columns"][0]["cardIds"]
 
     response = auth_client.post(
         "/api/ai/chat",
-        json={"message": "Move card-1 to Done", "history": []},
+        json={"board_id": board_id, "message": "Move card-1 to Done", "history": []},
     )
     assert response.status_code == 200
     data = response.json()
@@ -148,13 +148,13 @@ def test_ai_chat_updates_db(auth_client: TestClient, monkeypatch) -> None:
     done_col = next(c for c in data["board"]["columns"] if c["id"] == "col-done")
     assert "card-1" in done_col["cardIds"]
 
-    reloaded = auth_client.get("/api/board").json()
+    reloaded = auth_client.get(f"/api/boards/{board_id}").json()
     done_reloaded = next(c for c in reloaded["columns"] if c["id"] == "col-done")
     assert "card-1" in done_reloaded["cardIds"]
 
 
 def test_ai_chat_invalid_model_does_not_corrupt_db(
-    auth_client: TestClient, monkeypatch
+    auth_client: TestClient, board_id: int, monkeypatch
 ) -> None:
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-test")
 
@@ -165,26 +165,24 @@ def test_ai_chat_invalid_model_does_not_corrupt_db(
 
     monkeypatch.setattr(ai_routes, "run_chat", raise_invalid)
 
-    snapshot = auth_client.get("/api/board").json()
+    snapshot = auth_client.get(f"/api/boards/{board_id}").json()
     response = auth_client.post(
         "/api/ai/chat",
-        json={"message": "break things", "history": []},
+        json={"board_id": board_id, "message": "break things", "history": []},
     )
     assert response.status_code == 400
-    assert auth_client.get("/api/board").json() == snapshot
+    assert auth_client.get(f"/api/boards/{board_id}").json() == snapshot
 
 
 def test_ai_chat_requires_auth(client: TestClient) -> None:
-    response = client.post("/api/ai/chat", json={"message": "hi"})
+    response = client.post("/api/ai/chat", json={"board_id": 1, "message": "hi"})
     assert response.status_code == 401
 
 
 def test_save_board_move_via_store_matches_ai_flow() -> None:
     with connect() as conn:
-        from app.board_store import ensure_board
-
-        ensure_board(conn, "user")
-        board = load_board(conn, "user")
+        board_id = ensure_first_board(conn, "user")
+        board = load_board(conn, board_id)
         payload = board.model_dump()
         backlog = next(c for c in payload["columns"] if c["id"] == "col-backlog")
         done = next(c for c in payload["columns"] if c["id"] == "col-done")
@@ -193,8 +191,8 @@ def test_save_board_move_via_store_matches_ai_flow() -> None:
             backlog["cardIds"].remove(card_id)
         done["cardIds"].insert(0, card_id)
 
-        save_board(conn, "user", BoardData.model_validate(payload))
-        reloaded = load_board(conn, "user")
+        save_board(conn, "user", board_id, BoardData.model_validate(payload))
+        reloaded = load_board(conn, board_id)
         done_col = next(c for c in reloaded.columns if c.id == "col-done")
         assert card_id in done_col.cardIds
 

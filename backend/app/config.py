@@ -16,3 +16,7 @@ def get_database_path() -> str:
 def get_openrouter_api_key() -> str | None:
     value = os.environ.get("OPENROUTER_API_KEY", "").strip()
     return value or None
+
+
+def is_production() -> bool:
+    return os.environ.get("ENVIRONMENT", "development").lower() == "production"

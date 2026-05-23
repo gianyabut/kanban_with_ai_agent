@@ -24,24 +24,38 @@ export const NewCardForm = ({ onAdd }: NewCardFormProps) => {
     <div className="mt-4">
       {isOpen ? (
         <form onSubmit={handleSubmit} className="space-y-3">
-          <input
-            value={formState.title}
-            onChange={(event) =>
-              setFormState((prev) => ({ ...prev, title: event.target.value }))
-            }
-            placeholder="Card title"
-            className="w-full rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]"
-            required
-          />
-          <textarea
-            value={formState.details}
-            onChange={(event) =>
-              setFormState((prev) => ({ ...prev, details: event.target.value }))
-            }
-            placeholder="Details"
-            rows={3}
-            className="w-full resize-none rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--gray-text)] outline-none transition focus:border-[var(--primary-blue)]"
-          />
+          <div>
+            <label htmlFor="new-card-title" className="sr-only">
+              Card title
+            </label>
+            <input
+              id="new-card-title"
+              value={formState.title}
+              onChange={(event) =>
+                setFormState((prev) => ({ ...prev, title: event.target.value }))
+              }
+              placeholder="Card title"
+              maxLength={500}
+              className="w-full rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]"
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="new-card-details" className="sr-only">
+              Card details
+            </label>
+            <textarea
+              id="new-card-details"
+              value={formState.details}
+              onChange={(event) =>
+                setFormState((prev) => ({ ...prev, details: event.target.value }))
+              }
+              placeholder="Details"
+              rows={3}
+              maxLength={5000}
+              className="w-full resize-none rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--gray-text)] outline-none transition focus:border-[var(--primary-blue)]"
+            />
+          </div>
           <div className="flex items-center gap-2">
             <button
               type="submit"

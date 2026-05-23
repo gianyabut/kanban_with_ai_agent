@@ -1,3 +1,4 @@
+import logging
 import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,7 +9,10 @@ from app.auth import CurrentUser
 from app.board_store import load_board, save_board
 from app.routes.board import get_db
 from app.openrouter import OpenRouterError, ping
+from app.ratelimit import ai_limiter
 from app.schemas import BoardData
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -18,6 +22,7 @@ class PingResponse(BaseModel):
 
 
 class ChatRequest(BaseModel):
+    board_id: int
     message: str = Field(min_length=1, max_length=4000)
     history: list[ChatMessage] = Field(default_factory=list)
 
@@ -41,7 +46,15 @@ def ai_chat(
     user: CurrentUser,
     conn: sqlite3.Connection = Depends(get_db),
 ) -> ChatResponse:
-    board = load_board(conn, user)
+    try:
+        ai_limiter.check(user)
+    except ValueError:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests. Please wait a moment before sending another message.",
+        )
+
+    board = load_board(conn, body.board_id)
     try:
         result = run_chat(
             board=board,
@@ -49,10 +62,12 @@ def ai_chat(
             history=body.history,
         )
     except AiChatError as exc:
+        logger.warning("AI chat error for user %s: %s", user, exc.message)
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
     updated_board: BoardData | None = None
     if result.board is not None:
-        updated_board = save_board(conn, user, result.board)
+        updated_board = save_board(conn, user, body.board_id, result.board)
+        logger.info("AI updated board %d for user %s", body.board_id, user)
 
     return ChatResponse(message=result.message, board=updated_board)

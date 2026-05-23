@@ -6,7 +6,27 @@
       "Bash(Get-ChildItem -Recurse \"C:/Users/admin/projects/pm/frontend/tests\")",
       "Bash(Select-Object FullName)",
       "Bash(E2E_REUSE_SERVER=1 npm run test:e2e)",
-      "Bash(E2E_REUSE_SERVER=1 npx playwright test tests/persist.spec.ts --reporter=line)"
+      "Bash(E2E_REUSE_SERVER=1 npx playwright test tests/persist.spec.ts --reporter=line)",
+      "Bash(Get-ChildItem -Path \"C:\\\\Users\\\\admin\\\\projects\\\\pm\\\\backend\" -Recurse -File)",
+      "Bash(Sort-Object)",
+      "Bash(Get-ChildItem -Path \"C:\\\\Users\\\\admin\\\\projects\\\\pm\\\\frontend\" -Recurse -File)",
+      "Bash(Select-Object -ExpandProperty FullName)",
+      "Bash(Get-ChildItem -Path \"C:\\\\Users\\\\admin\\\\projects\\\\pm\" -Recurse -Depth 2)",
+      "Bash(Select-Object FullName, PSIsContainer)",
+      "Bash(Format-Table -AutoSize)",
+      "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\admin\\\\projects\\\\pm\" -Directory | ForEach-Object { $_.Name })",
+      "PowerShell(grep *)",
+      "Bash(Get-ChildItem -Path \"src\" -Recurse -File -Filter \"*.ts\" -o \"*.tsx\")",
+      "Bash(Measure-Object)",
+      "Bash(Select-Object Count)",
+      "PowerShell(Get-ChildItem C:\\\\Users\\\\admin\\\\projects\\\\pm\\\\frontend -Recurse -Directory | Select-Object -First 20 | ForEach-Object { $_.FullName.Replace\\('C:\\\\Users\\\\admin\\\\projects\\\\pm\\\\frontend\\\\', ''\\) })",
+      "Bash(git *)",
+      "Bash(claude auth *)",
+      "Bash(curl -s http://localhost:8000/api/health)",
+      "Bash(curl *)",
+      "PowerShell(Set-Location \"C:\\\\Users\\\\admin\\\\projects\\\\pm\\\\frontend\"; Start-Process powershell -ArgumentList \"-NoExit\", \"-Command\", \"npm run dev:stack\" -WindowStyle Normal)",
+      "PowerShell(Start-Sleep -Seconds 12; try { \\(Invoke-WebRequest -Uri \"http://localhost:3000\" -UseBasicParsing\\).StatusCode } catch { $_.Exception.Message })",
+      "WebFetch(domain:localhost)"
     ]
   }
 }

@@ -4,9 +4,10 @@ import { useState, type FormEvent } from "react";
 
 type LoginFormProps = {
   onLogin: (username: string, password: string) => Promise<void>;
+  onShowRegister?: () => void;
 };
 
-export const LoginForm = ({ onLogin }: LoginFormProps) => {
+export const LoginForm = ({ onLogin, onShowRegister }: LoginFormProps) => {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +38,7 @@ export const LoginForm = ({ onLogin }: LoginFormProps) => {
       <div className="pointer-events-none absolute left-0 top-0 h-[420px] w-[420px] -translate-x-1/3 -translate-y-1/3 rounded-full bg-[radial-gradient(circle,_rgba(32,157,215,0.25)_0%,_rgba(32,157,215,0.05)_55%,_transparent_70%)]" />
       <main className="relative w-full max-w-md rounded-[32px] border border-[var(--stroke)] bg-white/90 p-8 shadow-[var(--shadow)] backdrop-blur">
         <p className="text-xs font-semibold uppercase tracking-[0.35em] text-[var(--gray-text)]">
-          Project Management MVP
+          Project Management
         </p>
         <h1 className="mt-3 font-display text-3xl font-semibold text-[var(--navy-dark)]">
           Sign in to Kanban Studio
@@ -94,6 +95,18 @@ export const LoginForm = ({ onLogin }: LoginFormProps) => {
             {isSubmitting ? "Signing in..." : "Sign in"}
           </button>
         </form>
+        {onShowRegister && (
+          <p className="mt-6 text-center text-sm text-[var(--gray-text)]">
+            New here?{" "}
+            <button
+              type="button"
+              onClick={onShowRegister}
+              className="font-semibold text-[var(--primary-blue)] hover:underline"
+            >
+              Create an account
+            </button>
+          </p>
+        )}
       </main>
     </div>
   );

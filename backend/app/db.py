@@ -1,21 +1,36 @@
+import logging
 import sqlite3
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
 from app.config import get_database_path
+from app.crypto import hash_password
 from app.seed_data import MVP_USERNAME
 
-SCHEMA_SQL = """
+logger = logging.getLogger(__name__)
+
+# Schema version 2:
+# - users: added password_hash, is_admin columns
+# - boards: removed UNIQUE(user_id), added name column and ON DELETE CASCADE
+_SCHEMA_V2 = """
+CREATE TABLE IF NOT EXISTS schema_version (
+    version INTEGER NOT NULL,
+    applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL DEFAULT '',
+    is_admin INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS boards (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id),
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL DEFAULT 'My Board',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -38,17 +53,87 @@ CREATE TABLE IF NOT EXISTS cards (
 );
 """
 
+CURRENT_SCHEMA_VERSION = 2
 
-def init_db(path: str | None = None) -> None:
+
+def _apply_migrations(conn: sqlite3.Connection, current_version: int) -> None:
+    if current_version < 2:
+        _migrate_v1_to_v2(conn)
+
+
+def _migrate_v1_to_v2(conn: sqlite3.Connection) -> None:
+    logger.info("Migrating schema from v1 to v2")
+    # Add new columns to users (ignore if already exist)
+    for ddl in [
+        "ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0",
+    ]:
+        try:
+            conn.execute(ddl)
+        except sqlite3.OperationalError:
+            pass  # column already present
+
+    # Rebuild boards table to remove UNIQUE(user_id) and add name column.
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS boards_v2 (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            name TEXT NOT NULL DEFAULT 'My Board',
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+    """)
+    conn.execute("""
+        INSERT OR IGNORE INTO boards_v2 (id, user_id, name, created_at)
+        SELECT id, user_id, 'My Board', created_at FROM boards
+    """)
+    conn.execute("DROP TABLE IF EXISTS boards")
+    conn.execute("ALTER TABLE boards_v2 RENAME TO boards")
+    conn.execute("PRAGMA foreign_keys = ON")
+    logger.info("Schema migration v1→v2 complete")
+
+
+def init_db(path: str | None = None, mvp_password: str | None = None) -> None:
+    from app.auth import MVP_PASSWORD as _MVP_PASSWORD  # avoid top-level circular import
+
     db_path = path or get_database_path()
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+
     with connect(db_path) as conn:
-        conn.executescript(SCHEMA_SQL)
+        conn.executescript(_SCHEMA_V2)
+
+        # Determine current schema version and run any needed migrations.
+        row = conn.execute("SELECT MAX(version) FROM schema_version").fetchone()
+        db_version = int(row[0]) if row[0] is not None else 0
+        if db_version < CURRENT_SCHEMA_VERSION:
+            if db_version > 0:
+                _apply_migrations(conn, db_version)
+            conn.execute(
+                "INSERT INTO schema_version (version) VALUES (?)",
+                (CURRENT_SCHEMA_VERSION,),
+            )
+
+        # Seed the MVP user with a hashed password.
+        password = mvp_password or _MVP_PASSWORD
+        password_hash = hash_password(password)
         conn.execute(
-            "INSERT OR IGNORE INTO users (username) VALUES (?)",
-            (MVP_USERNAME,),
+            """
+            INSERT OR IGNORE INTO users (username, password_hash, is_admin)
+            VALUES (?, ?, 1)
+            """,
+            (MVP_USERNAME, password_hash),
+        )
+        # If the user already exists but has no password hash, set it now.
+        conn.execute(
+            """
+            UPDATE users SET password_hash = ?, is_admin = 1
+            WHERE username = ? AND password_hash = ''
+            """,
+            (password_hash, MVP_USERNAME),
         )
         conn.commit()
+
+    logger.debug("Database initialised at %s", db_path)
 
 
 @contextmanager
