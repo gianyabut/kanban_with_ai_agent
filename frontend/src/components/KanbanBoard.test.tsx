@@ -54,6 +54,25 @@ describe("KanbanBoard", () => {
     await waitFor(() => expect(saveBoard).toHaveBeenCalled());
   });
 
+  it("renders filter bar", async () => {
+    render(<KanbanBoard {...defaultProps} />);
+    await waitFor(() => expect(screen.getAllByTestId(/^column-/)).toHaveLength(5));
+    expect(screen.getByTestId("board-filter-bar")).toBeInTheDocument();
+    expect(screen.getByLabelText("Search cards")).toBeInTheDocument();
+  });
+
+  it("filters cards by search text", async () => {
+    render(<KanbanBoard {...defaultProps} />);
+    await waitFor(() => expect(screen.getAllByTestId(/^column-/)).toHaveLength(5));
+
+    // "Align roadmap themes" is in initialData
+    expect(screen.getByText("Align roadmap themes")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Search cards"), "Align");
+    expect(screen.getByText("Align roadmap themes")).toBeInTheDocument();
+    // "Gather customer signals" should be hidden
+    expect(screen.queryByText("Gather customer signals")).not.toBeInTheDocument();
+  });
+
   it("shows board name in header", async () => {
     render(<KanbanBoard {...defaultProps} />);
     await waitFor(() => expect(screen.getAllByTestId(/^column-/)).toHaveLength(5));

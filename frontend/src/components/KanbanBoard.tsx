@@ -11,6 +11,7 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { AiChatSidebar } from "@/components/AiChatSidebar";
+import { BoardFilterBar, DEFAULT_FILTER, isFilterActive, type BoardFilter } from "@/components/BoardFilterBar";
 import { CardDetailModal } from "@/components/CardDetailModal";
 import { KanbanColumn } from "@/components/KanbanColumn";
 import { UserSettingsModal } from "@/components/UserSettingsModal";
@@ -20,6 +21,25 @@ import { kanbanCollisionDetection, resolveDropTargetId } from "@/lib/dnd";
 import { createId, moveCard, type BoardData, type Card } from "@/lib/kanban";
 
 const RENAME_SAVE_DELAY_MS = 400;
+
+const cardMatchesFilter = (card: Card, filter: BoardFilter): boolean => {
+  if (filter.search.trim()) {
+    const q = filter.search.toLowerCase();
+    if (!card.title.toLowerCase().includes(q) && !card.details.toLowerCase().includes(q)) {
+      return false;
+    }
+  }
+  if (filter.priority !== "all" && card.priority !== filter.priority) {
+    return false;
+  }
+  if (filter.overdue) {
+    if (!card.due_date) return false;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (new Date(card.due_date + "T00:00:00") > today) return false;
+  }
+  return true;
+};
 
 type KanbanBoardProps = {
   username: string;
@@ -38,6 +58,7 @@ export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBo
   const [newColumnName, setNewColumnName] = useState("");
   const [addingColumn, setAddingColumn] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [filter, setFilter] = useState<BoardFilter>(DEFAULT_FILTER);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const renameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveCounterRef = useRef(0);
@@ -360,6 +381,8 @@ export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBo
             </div>
           </header>
 
+          <BoardFilterBar filter={filter} onChange={setFilter} />
+
           <DndContext
             sensors={sensors}
             collisionDetection={kanbanCollisionDetection}
@@ -373,7 +396,8 @@ export const KanbanBoard = ({ username, boardId, boardName, onLogout, onBackToBo
                     column={column}
                     cards={column.cardIds
                       .map((cardId) => board.cards[cardId])
-                      .filter((card): card is Card => card !== undefined)}
+                      .filter((card): card is Card => card !== undefined)
+                      .filter((card) => cardMatchesFilter(card, filter))}
                     onRename={handleRenameColumn}
                     onAddCard={handleAddCard}
                     onDeleteCard={handleDeleteCard}
